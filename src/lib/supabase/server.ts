@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { getSupabaseConfig } from "./config";
 
@@ -12,6 +13,9 @@ export async function createClient() {
   }
 
   const cookieStore = await cookies();
+
+  // The client reads the clock to check the session, so it must not run in a prefetch.
+  await io();
 
   return createServerClient(config.url, config.anonKey, {
     cookies: {
