@@ -5,8 +5,9 @@ import { getUserId } from "@/lib/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { RARITY_STYLE } from "@/components/game-card";
-import { points as formatPoints } from "@/lib/format";
+import { count, points as formatPoints } from "@/lib/format";
 import {
+  getLook,
   RARITIES,
   type Artist,
   type Card,
@@ -21,10 +22,10 @@ export function unwrap<T>(result: { data: T | null; error: PostgrestError | null
 }
 
 /** Calendar day in Romania, matching the day used by complete_quest. */
-export function dayInRomania(daysAgo = 0) {
+export function dayInRomania(daysAgo = 0, from = Date.now()) {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Bucharest",
-  }).format(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
+  }).format(from - daysAgo * 24 * 60 * 60 * 1000);
 }
 
 export const getProfile = cache(async () => {
@@ -66,17 +67,30 @@ export const getArtists = cache(async () => {
   );
 });
 
+/**
+ * Packs as open_pack will treat them: the daily one refilled on a new day, and free for
+ * a fan who has never opened a pack.
+ */
 export async function getPacks() {
   const supabase = await createClient();
-  return unwrap(
-    await supabase
+  const [packs, freePack] = await Promise.all([
+    supabase
       .from("packs")
-      .select(
-        "id, artist_id, name, cost_points, cards_per_pack, total_supply, remaining, ends_at",
-      )
+      .select("*") // restocked_on is missing until supabase/upgrade.sql has run
       .order("cost_points")
       .overrideTypes<Pack[], { merge: false }>(),
-  );
+    createAdminClient().rpc("has_free_pack", { p_user_id: await getUserId() }),
+  ]);
+  const today = dayInRomania();
+  return unwrap(packs).map((pack) => ({
+    ...pack,
+    remaining:
+      pack.restocked_on && pack.restocked_on < today
+        ? pack.total_supply
+        : pack.remaining,
+    cost_points:
+      freePack.data === true && pack.artist_id === null ? 0 : pack.cost_points,
+  }));
 }
 
 /**
@@ -90,17 +104,22 @@ export async function getPacksUntilLegendary() {
   return error ? null : (data as number);
 }
 
+// Everyday quests first. The video quests of older databases are not listed, so they
+// are left out.
+const QUEST_ORDER: Record<Quest["type"], number> = {
+  daily_login: 0,
+  share: 1,
+  concert_checkin: 2,
+};
+
 export async function getQuests() {
   const userId = await getUserId();
   const supabase = await createClient();
   const [quests, completions, artists] = await Promise.all([
     supabase
       .from("quests")
-      .select(
-        "id, artist_id, type, title, points, youtube_video_id, min_seconds",
-      )
+      .select("id, artist_id, type, title, points")
       .eq("active", true)
-      .order("type")
       .order("title")
       .overrideTypes<Quest[], { merge: false }>(),
     supabase
@@ -113,21 +132,24 @@ export async function getQuests() {
   ]);
 
   const doneToday = new Set(unwrap(completions).map((c) => c.quest_id));
-  return unwrap(quests).map((quest) => ({
-    quest,
-    artist: artists.find((a) => a.id === quest.artist_id) ?? null,
-    isDone: doneToday.has(quest.id),
-  }));
+  return unwrap(quests)
+    .filter(({ type }) => type in QUEST_ORDER)
+    .map((quest) => ({
+      quest,
+      artist: artists.find((a) => a.id === quest.artist_id) ?? null,
+      isDone: doneToday.has(quest.id),
+    }))
+    .sort((a, b) => QUEST_ORDER[a.quest.type] - QUEST_ORDER[b.quest.type]);
 }
 
 /** Every card, grouped by artist, with the copies the fan owns. */
-export async function getCollection() {
+export const getCollection = cache(async () => {
   const userId = await getUserId();
   const supabase = await createClient();
   const [cards, owned, artists] = await Promise.all([
     supabase
       .from("cards")
-      .select("id, artist_id, title, rarity, max_supply")
+      .select("*") // special is missing until supabase/upgrade.sql has run
       .order("rarity")
       .order("title")
       .overrideTypes<Card[], { merge: false }>(),
@@ -149,8 +171,40 @@ export async function getCollection() {
     artist,
     cards: unwrap(cards)
       .filter((card) => card.artist_id === artist.id)
-      .map((card) => ({ ...card, serials: serials.get(card.id) ?? [] })),
+      .map((card) => ({ ...card, serials: serials.get(card.id) ?? [] }))
+      // The special cards at the end, each group still by rarity
+      .sort((a, b) => Number(!!a.special) - Number(!!b.special)),
   }));
+});
+
+/** How many concerts of each artist the fan has checked in at. */
+export async function getConcertCounts() {
+  const userId = await getUserId();
+  const supabase = await createClient();
+  const quests = unwrap(
+    await supabase
+      .from("quests")
+      .select("id, artist_id")
+      .eq("type", "concert_checkin")
+      .overrideTypes<{ id: string; artist_id: string }[], { merge: false }>(),
+  );
+  const checkins = unwrap(
+    await supabase
+      .from("quest_completions")
+      .select("quest_id")
+      .eq("user_id", userId)
+      .in(
+        "quest_id",
+        quests.map(({ id }) => id),
+      )
+      .overrideTypes<{ quest_id: string }[], { merge: false }>(),
+  );
+  const counts = new Map<string, number>();
+  for (const { quest_id } of checkins) {
+    const artistId = quests.find(({ id }) => id === quest_id)!.artist_id;
+    counts.set(artistId, (counts.get(artistId) ?? 0) + 1);
+  }
+  return counts;
 }
 
 /** The fan's Scântei, or null while the database does not have supabase/upgrade.sql. */
@@ -185,11 +239,11 @@ export async function getLatestCards(limit: number) {
     collection.flatMap(({ artist, cards }) =>
       cards
         .filter(({ id }) => id === card_id)
-        .map(({ title, rarity, max_supply }) => ({
-          title,
-          rarity,
+        .map((card) => ({
+          title: card.title,
+          rarity: getLook(card),
           serial,
-          maxSupply: max_supply,
+          maxSupply: card.max_supply,
           artistName: artist.name,
           color: artist.color,
         })),
@@ -197,29 +251,31 @@ export async function getLatestCards(limit: number) {
   );
 }
 
-/** Every reward with its conditions, checked by the same rules as redeem_reward. */
+/** Every reward with its conditions, the fewest concerts first, checked by the same rules as redeem_reward. */
 export async function getRewards() {
   const userId = await getUserId();
   const supabase = await createClient();
-  const [rewards, redemptions, collection, profile] = await Promise.all([
+  const [rewards, redemptions, collection, profile, concerts] = await Promise.all([
     supabase
       .from("rewards")
-      .select(
-        "id, artist_id, title, kind, requires_card_id, requires_rarity, cost_points, stock",
-      )
+      .select("*") // requires_concerts is missing until supabase/upgrade.sql has run
       .order("title")
       .overrideTypes<Reward[], { merge: false }>(),
     supabase
       .from("reward_redemptions")
-      .select("reward_id, code")
+      .select("*") // used_at is missing until supabase/upgrade.sql has run
       .eq("user_id", userId)
-      .overrideTypes<{ reward_id: string; code: string }[], { merge: false }>(),
+      .overrideTypes<
+        { reward_id: string; code: string; used_at?: string | null }[],
+        { merge: false }
+      >(),
     getCollection(),
     getProfile(),
+    getConcertCounts(),
   ]);
 
-  const codes = new Map(
-    unwrap(redemptions).map(({ reward_id, code }) => [reward_id, code]),
+  const redeemed = new Map(
+    unwrap(redemptions).map((redemption) => [redemption.reward_id, redemption]),
   );
 
   return unwrap(rewards)
@@ -228,7 +284,16 @@ export async function getRewards() {
         ({ artist }) => artist.id === reward.artist_id,
       );
       const { requires_rarity: rarity, cost_points: cost } = reward;
+      const concertsNeeded = reward.requires_concerts ?? 0;
+      const concertsAttended = concerts.get(reward.artist_id) ?? 0;
       const conditions: { text: string; isMet: boolean }[] = [];
+
+      if (concertsNeeded > 0) {
+        conditions.push({
+          text: `Vii la ${count(concertsNeeded, "concert", "concerte")} (ai fost la ${concertsAttended})`,
+          isMet: concertsAttended >= concertsNeeded,
+        });
+      }
 
       if (reward.requires_card_id) {
         const card = collection
@@ -249,6 +314,7 @@ export async function getRewards() {
           isMet: !!group?.cards.some(
             (card) =>
               card.serials.length > 0 &&
+              !card.special &&
               RARITIES.indexOf(card.rarity) >= minimum,
           ),
         });
@@ -260,14 +326,16 @@ export async function getRewards() {
         });
       }
 
-      const code = codes.get(reward.id);
+      const { code, used_at } = redeemed.get(reward.id) ?? {};
       return {
         ...reward,
         artist: group?.artist,
+        concertsNeeded,
         conditions,
         code,
+        isUsed: !!used_at,
         isUnlocked: code !== undefined || conditions.every((c) => c.isMet),
       };
     })
-    .sort((a, b) => Number(b.isUnlocked) - Number(a.isUnlocked));
+    .sort((a, b) => a.concertsNeeded - b.concertsNeeded);
 }

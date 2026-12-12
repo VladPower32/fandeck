@@ -5,10 +5,11 @@
 -- 2. Run this file. Run it again on the day of the demo, and after rehearsals:
 --    the streak and the 30 days of history are relative to the day it runs.
 --
--- WARNING: every run erases ALL cards, openings, completions and redemptions, for
--- every account, then rebuilds the catalog. Accounts, usernames and points are kept.
+-- WARNING: every run erases ALL cards, openings, completions, redemptions, favourites
+-- and news, for every account, then rebuilds the catalog. Accounts, usernames and points are kept.
 --
--- The 200 "sim_fan" accounts are simulated and cannot log in.
+-- The 200 sim_fan_…@sim.fandeck.test accounts are simulated, whatever their username,
+-- and cannot log in. Say so when presenting the figures.
 
 begin;
 
@@ -26,7 +27,8 @@ $$;
 
 truncate
   public.trade_offers, public.reward_redemptions, public.user_cards, public.pack_openings,
-  public.quest_completions, public.rewards, public.quests, public.packs,
+  public.quest_completions, public.favorite_artists, public.artist_news,
+  public.artist_referrals, public.rewards, public.quests, public.packs,
   public.cards, public.artists;
 
 delete from auth.users where email like 'sim\_fan\_%@sim.fandeck.test';
@@ -35,11 +37,11 @@ delete from auth.users where email like 'sim\_fan\_%@sim.fandeck.test';
 -- Catalog
 -- ---------------------------------------------------------------------------
 
-insert into public.artists (name, genre, color) values
-  ('Nova Rece', 'trap', '#4CC9F0'),
-  ('Mira Vânt', 'pop', '#F72585'),
-  ('Dax Bloc', 'hip-hop', '#F77F00'),
-  ('Lumi', 'electro', '#9B5DE5');
+insert into public.artists (name, genre, color, slug) values
+  ('Nova Rece', 'trap', '#4CC9F0', 'nova-rece'),
+  ('Mira Vânt', 'pop', '#F72585', 'mira-vant'),
+  ('Dax Bloc', 'hip-hop', '#F77F00', 'dax-bloc'),
+  ('Lumi', 'electro', '#9B5DE5', 'lumi');
 
 -- Per artist: 4 common, 2 rare, 1 epic, 1 legendary.
 insert into public.cards (artist_id, title, rarity, max_supply)
@@ -84,35 +86,43 @@ from (values
 ) as c (artist, title, rarity)
 join public.artists a on a.name = c.artist;
 
-insert into public.packs (name, artist_id, cost_points, total_supply, remaining) values
-  ('Pachet zilnic', null, 100, 1000, 640),
-  ('Ediție de concert Nova Rece', (select id from public.artists where name = 'Nova Rece'), 250, 500, 87);
+-- Special cards with the artist: for coming through their link and for the first concert.
+insert into public.cards (artist_id, title, rarity, special)
+select a.id, a.name || kind.ending, 'epic', kind.special
+from public.artists a
+cross join (values (' în studio', 'link'), (' live', 'concert')) as kind (ending, special);
 
-insert into public.rewards (artist_id, title, kind, requires_card_id, requires_rarity, cost_points, stock)
+insert into public.packs (name, artist_id, cost_points, total_supply, remaining, restocked_on) values
+  ('Pachet zilnic', null, 100, 1000, 640, (now() at time zone 'Europe/Bucharest')::date),
+  ('Ediție de concert Nova Rece', (select id from public.artists where name = 'Nova Rece'), 250, 500, 87, null);
+
+-- The same steps for every artist: the more concerts, the closer the fan gets.
+insert into public.rewards (
+  artist_id, title, kind, requires_card_id, requires_rarity, cost_points, requires_concerts, stock
+)
 select
   a.id,
-  r.title,
+  r.title || case when r.is_named then a.name else '' end,
   r.kind::public.reward_kind,
-  (select c.id from public.cards c where c.artist_id = a.id and c.title = r.card),
+  case when r.needs_legendary then (
+    select c.id from public.cards c where c.artist_id = a.id and c.rarity = 'legendary'
+  ) end,
   r.rarity::public.card_rarity,
   r.cost,
+  r.concerts,
   r.stock
 from public.artists a
 cross join (values
-  ('20% reducere la merch Nova Rece', 'merch', null, 'rare', null::int, 160),
-  ('Upgrade la loc în fața scenei', 'ticket', null, null, 1500, 25),
-  ('Meet & greet cu Nova Rece', 'meet_greet', 'Zero Absolut', null, null, 5)
-) as r (title, kind, card, rarity, cost, stock)
-where a.name = 'Nova Rece';
+  ('20% reducere la merch ', true, 'merch', false, 'rare', null::int, 1, 160),
+  ('Upgrade la loc în fața scenei', false, 'ticket', false, null, 1500, 3, 25),
+  ('Intrare la repetiții', false, 'ticket', false, 'epic', null, 5, 10),
+  ('Meet & greet cu ', true, 'meet_greet', true, null, null, 7, 5)
+) as r (title, is_named, kind, needs_legendary, rarity, cost, concerts, stock);
 
--- The clip is Big Buck Bunny (Blender Foundation, Creative Commons Attribution),
--- a stand-in until the organisers provide the real ones.
-insert into public.quests (artist_id, type, title, points, youtube_video_id, min_seconds, checkin_code)
-select id, 'youtube_watch'::public.quest_type, 'Urmărește clipul ' || name, 50, 'aqz-KE-bpKQ', 60, null
-from public.artists
-union all
+-- Logging in and sharing pay for one daily pack a day.
+insert into public.quests (artist_id, type, title, points, checkin_code)
 select
-  id, 'concert_checkin', 'Check-in la concertul ' || name, 150, null, null,
+  id, 'concert_checkin'::public.quest_type, 'Check-in la concertul ' || name, 150,
   case name
     when 'Nova Rece' then 'NOVA2026'
     when 'Mira Vânt' then 'MIRA2026'
@@ -121,9 +131,19 @@ select
   end
 from public.artists
 union all
-select null, 'daily_login', 'Intră zilnic în aplicație', 10, null, null, null
+select null, 'daily_login', 'Intră zilnic în aplicație', 60, null
 union all
-select null, 'share', 'Distribuie colecția ta', 20, null, null, null;
+select null, 'share', 'Distribuie colecția ta', 40, null;
+
+insert into public.artist_news (artist_id, kind, title, published_at)
+select a.id, n.kind, n.title, now() - n.age
+from (values
+  ('Nova Rece', 'song', 'Zăpadă pe Boxe', interval '3 hours'),
+  ('Lumi', 'album', 'Orașul de Neon', interval '1 day'),
+  ('Mira Vânt', 'concert', 'Turneul Vară Târzie', interval '2 days'),
+  ('Dax Bloc', 'song', 'Etajul Zece', interval '4 days')
+) as n (artist, kind, title, age)
+join public.artists a on a.name = n.artist;
 
 -- ---------------------------------------------------------------------------
 -- Simulated fans and their last 30 days
@@ -157,30 +177,40 @@ select
   (now() at time zone 'Europe/Bucharest')::date - n as day
 from generate_series(1, 30) n;
 
--- Video views: popularity differs per artist and grows towards today.
-insert into public.quest_completions (user_id, quest_id, day, seconds_watched, completed_at)
+-- Fans who came through an artist's link.
+insert into public.artist_referrals (user_id, artist_id, source, joined_at)
 select
-  f.id, q.id, d.day, 60 + floor(random() * 240)::int,
-  (d.day + time '10:00' + random() * interval '13 hours') at time zone 'Europe/Bucharest'
+  f.id, a.id,
+  (array['instagram', 'instagram', 'instagram', 'youtube', 'youtube', 'tiktok', 'tiktok', 'other'])[1 + floor(random() * 8)::int],
+  now() - interval '1 hour' - random() * interval '29 days'
 from sim_fans f
-cross join seed_days d
-cross join public.quests q
-join public.artists a on a.id = q.artist_id
-where q.type = 'youtube_watch'
-  and random() < f.activity * (1.3 - d.days_ago / 30.0) * case a.name
-    when 'Nova Rece' then 0.20
-    when 'Mira Vânt' then 0.14
-    when 'Dax Bloc' then 0.10
-    else 0.07
+cross join public.artists a
+where random() < f.activity * 0.2;
+
+-- Favourite artists, by popularity.
+insert into public.favorite_artists (user_id, artist_id)
+select f.id, a.id
+from sim_fans f
+cross join public.artists a
+where random() < f.activity * case a.name
+    when 'Nova Rece' then 0.75
+    when 'Mira Vânt' then 0.55
+    when 'Dax Bloc' then 0.45
+    else 0.35
   end;
 
--- Check-ins: each artist had one concert.
+insert into public.favorite_artists (user_id, artist_id)
+select user_id, artist_id from public.artist_referrals
+on conflict do nothing;
+
+-- Check-ins at the concerts of the last month.
 insert into public.quest_completions (user_id, quest_id, day, completed_at)
 select
   f.id, q.id, d.day,
   (d.day + time '19:00' + random() * interval '3 hours') at time zone 'Europe/Bucharest'
 from (values
   ('Nova Rece', 7, 0.55),
+  ('Nova Rece', 21, 0.35),
   ('Mira Vânt', 14, 0.40),
   ('Dax Bloc', 20, 0.30),
   ('Lumi', 25, 0.20)
@@ -195,7 +225,13 @@ where random() < concert.attendance * f.activity * 1.25;
 
 update public.profiles p
 set
-  username = 'sim_fan_' || lpad(f.n::text, 3, '0'),
+  -- 40 names with 5 endings give 200 different usernames.
+  username = (array[
+    'andreea', 'vlad', 'ioana', 'radu', 'bianca', 'mihai', 'teo', 'alexia', 'stefan', 'daria',
+    'luca', 'ana', 'matei', 'ilinca', 'tudor', 'sonia', 'rares', 'mara', 'darius', 'iris',
+    'david', 'carla', 'horia', 'eva', 'paul', 'delia', 'robert', 'miruna', 'cezar', 'alma',
+    'filip', 'denisa', 'sorin', 'amalia', 'victor', 'irina', 'edi', 'corina', 'dragos', 'nora'
+  ])[1 + (f.n::int - 1) % 40] || (array['_07', '.live', '_buc', '23', 'xo'])[1 + (f.n::int - 1) / 40],
   points = floor(random() * 900)::int,
   streak_days = 1 + floor(random() * 6)::int,
   last_active_date = (
@@ -215,8 +251,16 @@ set
   sparks = 60, -- enough to make one Rare card on stage
   streak_days = 12,
   last_active_date = (now() at time zone 'Europe/Bucharest')::date - 1,
-  demo_force_rarity = 'epic'
+  demo_force_rarity = 'epic',
+  news_seen_at = null,
+  share_code = null
 where id = (select id from auth.users where email = 'demo@fandeck.test');
+
+insert into public.favorite_artists (user_id, artist_id)
+select p.id, a.id
+from public.profiles p
+join public.artists a on a.name in ('Nova Rece', 'Lumi')
+where p.username = 'demo_fan';
 
 insert into public.quest_completions (user_id, quest_id, day, completed_at)
 select p.id, q.id, d.day, (d.day + time '18:00') at time zone 'Europe/Bucharest'
@@ -224,6 +268,15 @@ from public.profiles p
 cross join public.quests q
 cross join seed_days d
 where p.username = 'demo_fan' and q.type = 'daily_login' and d.days_ago <= 12;
+
+-- Two Nova Rece concerts: the next check-in is the third, which a better seat asks for.
+insert into public.quest_completions (user_id, quest_id, day, completed_at)
+select p.id, q.id, d.day, (d.day + time '20:00') at time zone 'Europe/Bucharest'
+from public.profiles p
+cross join public.quests q
+join public.artists a on a.id = q.artist_id
+join seed_days d on d.days_ago in (7, 21)
+where p.username = 'demo_fan' and q.type = 'concert_checkin' and a.name = 'Nova Rece';
 
 -- ---------------------------------------------------------------------------
 -- Pack openings, matching the supply already sold: 360 daily and 413 concert packs
@@ -283,6 +336,7 @@ pool as (
     row_number() over (partition by artist_id, rarity order by title) as n,
     count(*) over (partition by artist_id, rarity) as size
   from public.cards
+  where special is null
 )
 select s.opening_id, s.user_id, s.opened_at, pool.id as card_id
 from slots s
@@ -296,7 +350,7 @@ join pool
   end)::public.card_rarity
   and pool.n = 1 + floor(s.pick * pool.size)::int;
 
--- demo_fan's 9 cards: Scara B twice, ready to trade on stage, and exactly one Rare, from
+-- demo_fan's 9 cards from packs: Scara B twice, ready to trade on stage, and exactly one Rare, from
 -- Nova Rece, so the merch discount is already unlocked and the Epic opened on stage is the first one.
 insert into seed_cards (opening_id, user_id, opened_at, card_id)
 select o.id, o.user_id, o.opened_at, c.id
@@ -307,6 +361,22 @@ from (values
 ) as d (opening, title)
 join seed_openings o on o.is_demo and o.n = d.opening
 join public.cards c on c.title = d.title;
+
+-- Special cards: at the first check-in of each fan, and for coming through a link.
+insert into seed_cards (opening_id, user_id, opened_at, card_id)
+select null::uuid, first_visit.user_id, first_visit.at, c.id
+from (
+  select qc.user_id, q.artist_id, min(qc.completed_at) as at
+  from public.quest_completions qc
+  join public.quests q on q.id = qc.quest_id
+  where q.type = 'concert_checkin'
+  group by qc.user_id, q.artist_id
+) first_visit
+join public.cards c on c.artist_id = first_visit.artist_id and c.special = 'concert'
+union all
+select null::uuid, ar.user_id, ar.joined_at, c.id
+from public.artist_referrals ar
+join public.cards c on c.artist_id = ar.artist_id and c.special = 'link';
 
 -- Serials follow the order in which the cards were obtained.
 insert into public.user_cards (user_id, card_id, serial, pack_opening_id, obtained_at)
@@ -362,8 +432,10 @@ from (
   where (r.requires_rarity is null or exists (
       select 1 from public.user_cards uc
       join public.cards c on c.id = uc.card_id
-      where uc.user_id = f.id and c.artist_id = r.artist_id and c.rarity >= r.requires_rarity
+      where uc.user_id = f.id and c.artist_id = r.artist_id
+        and c.special is null and c.rarity >= r.requires_rarity
     ))
+    and public.concerts_attended(f.id, r.artist_id) >= coalesce(r.requires_concerts, 0)
     and (r.requires_card_id is null or exists (
       select 1 from public.user_cards uc
       where uc.user_id = f.id and uc.card_id = r.requires_card_id

@@ -269,7 +269,8 @@
   mix-blend-mode: color-dodge;
   opacity: 0.4;
 }
-[data-rarity="epic"] .card-holo {
+[data-rarity="epic"] .card-holo,
+[data-rarity="special"] .card-holo {
   opacity: 0.5;
 }
 [data-rarity="legendary"] .card-holo {

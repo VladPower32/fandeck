@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
+import { ArtistTabs } from "@/components/artist-tabs";
 import { EmptyState } from "@/components/empty-state";
 import { PageTransition } from "@/components/page-transition";
 import { ListSkeleton } from "@/components/skeleton";
@@ -48,7 +48,7 @@ async function Ranking({ searchParams }: Props) {
   const top = fans.filter((fan) => fan.place <= TOP);
   const last = top.at(-1);
 
-  let message = `Fă quest-urile ${artist.name} ca să intri în clasament.`;
+  let message = `Strânge carduri ${artist.name} ca să intri în clasament.`;
   if (me && me.place <= TOP) {
     message = `Ești pe locul ${me.place}. Ai acces anticipat la bilete!`;
   } else if (me && last) {
@@ -57,31 +57,18 @@ async function Ranking({ searchParams }: Props) {
 
   return (
     <div className="lg:max-w-2xl" style={glow(artist.color)}>
-      <nav aria-label="Artiști" className="mt-5 flex flex-wrap gap-2">
-        {artists.map(({ id, name, color }) => (
-          <Link
-            key={id}
-            href={`/clasament?artist=${id}`}
-            replace
-            scroll={false}
-            aria-current={id === artist.id ? "page" : undefined}
-            style={glow(color)}
-            className={`flex h-11 items-center rounded-full border px-4 text-sm font-medium ${
-              id === artist.id
-                ? "border-(--glow) bg-surface"
-                : "border-border text-muted"
-            }`}
-          >
-            {name}
-          </Link>
-        ))}
-      </nav>
+      <ArtistTabs
+        path="/clasament"
+        artists={artists}
+        currentId={artist.id}
+      />
 
       <section className="panel mt-5 p-card">
         <p className="font-semibold text-balance">{message}</p>
         <p className="mt-2 text-sm text-muted">
-          Primii {TOP} primesc acces anticipat la biletele {artist.name}. Se
-          numără punctele din ultimele 30 de zile.
+          Primii {TOP} primesc acces anticipat la biletele {artist.name}.
+          Contează cardurile diferite, cu atât mai mult cu cât sunt mai rare, și
+          check-in-urile din ultimele 30 de zile.
         </p>
       </section>
 
@@ -89,7 +76,7 @@ async function Ranking({ searchParams }: Props) {
         <div className="mt-6">
           <EmptyState
             title="Niciun fan încă"
-            text="Primul quest te pune direct pe locul 1."
+            text="Primul card te pune direct pe locul 1."
           />
         </div>
       ) : (

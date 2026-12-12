@@ -1,6 +1,9 @@
 export const RARITIES = ["common", "rare", "epic", "legendary"] as const;
 export type Rarity = (typeof RARITIES)[number];
 
+/** How a card looks: by rarity, or as one of the special cards that are never in packs. */
+export type CardLook = Rarity | "special";
+
 export type Artist = { id: string; name: string; color: string };
 
 export type Card = {
@@ -9,7 +12,15 @@ export type Card = {
   title: string;
   rarity: Rarity;
   max_supply: number | null;
+  /**
+   * Set for the cards with the artist that are given for coming through the artist's link
+   * or for a first concert. Missing until supabase/upgrade.sql has run.
+   */
+  special?: "link" | "concert" | null;
 };
+
+export const getLook = (card: Card): CardLook =>
+  card.special ? "special" : card.rarity;
 
 export type Pack = {
   id: string;
@@ -20,16 +31,16 @@ export type Pack = {
   total_supply: number;
   remaining: number;
   ends_at: string | null;
+  /** The day the supply was last filled; null when it never is. */
+  restocked_on?: string | null; // missing until supabase/upgrade.sql has run
 };
 
 export type Quest = {
   id: string;
   artist_id: string | null;
-  type: "youtube_watch" | "concert_checkin" | "daily_login" | "share";
+  type: "concert_checkin" | "daily_login" | "share";
   title: string;
   points: number;
-  youtube_video_id: string | null;
-  min_seconds: number | null;
 };
 
 export type RewardKind = "merch" | "ticket" | "meet_greet";
@@ -42,6 +53,8 @@ export type Reward = {
   requires_card_id: string | null;
   requires_rarity: Rarity | null;
   cost_points: number | null;
+  /** Check-ins at the artist's concerts; missing until supabase/upgrade.sql has run. */
+  requires_concerts?: number | null;
   stock: number;
 };
 

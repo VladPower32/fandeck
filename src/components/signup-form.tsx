@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { signup } from "@/app/(auth)/actions";
+import { InviteFields } from "@/components/invite-fields";
 import { DEMO_SIGNUP_CODE } from "@/lib/demo";
 
 /** Email and password first, then the code. The account is only created at the end. */
@@ -54,6 +55,7 @@ export function SignupForm() {
 
   return (
     <form action={formAction} className="flex flex-col gap-4">
+      <InviteFields />
       <input type="hidden" name="email" value={email} />
       <input type="hidden" name="password" value={password} />
       <div className="panel p-card">

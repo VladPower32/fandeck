@@ -1,11 +1,11 @@
 import { RARITY_STYLE } from "@/components/game-card";
-import type { Rarity } from "@/lib/types";
+import type { CardLook } from "@/lib/types";
 
 export type ShareableCard = {
   title: string;
   artistName: string;
   color: string;
-  rarity: Rarity;
+  rarity: CardLook;
   serial: number;
   maxSupply: number | null;
 };

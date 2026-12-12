@@ -66,4 +66,15 @@ const STORIES: Record<string, string> = {
     "Finalul oricărui concert: toate luminile aprinse deodată. Doar 50 de fani o păstrează.",
 };
 
-export const getStory = (title: string) => STORIES[title];
+/** The special cards have the same story for every artist. */
+const SPECIAL_STORIES: Record<string, string> = {
+  " în studio":
+    "Din studio, înainte să audă altcineva piesa. Îl au doar fanii veniți prin linkul artistului.",
+  " live": "Amintirea primului tău concert. Nu iese din niciun pachet.",
+};
+
+export const getStory = (title: string) =>
+  STORIES[title] ??
+  Object.entries(SPECIAL_STORIES).find(([ending]) =>
+    title.endsWith(ending),
+  )?.[1];

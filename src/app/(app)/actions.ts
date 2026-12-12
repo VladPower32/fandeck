@@ -1,21 +1,25 @@
 "use server";
 
+import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { DEMO_POINTS } from "@/lib/demo";
 import { isCheckinCodeValid } from "@/lib/checkin-code";
+import { toSource } from "@/lib/invites";
 import { getUserId, isDemoAccount } from "@/lib/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Artist, OpenedCard, Rarity } from "@/lib/types";
-import { createWatchToken, readWatchToken } from "@/lib/watch-token";
 
 export type ActionResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; error: string };
+  { ok: true; data: T } | { ok: false; error: string };
+
+export type SpecialCard = { title: string; serial: number };
 
 export type QuestReward = {
   points_earned: number;
   points: number;
   streak_days: number;
+  /** The artist's card, at the first concert. Missing until supabase/upgrade.sql has run. */
+  special_card?: SpecialCard | null;
 };
 
 // Codes raised by the functions in supabase/schema.sql.
@@ -25,10 +29,12 @@ const ERROR_MESSAGES: Record<string, string> = {
   not_enough_points: "Nu ai destule puncte.",
   no_cards_available: "Nu mai sunt carduri în acest pachet.",
   quest_inactive: "Quest-ul nu mai este activ.",
-  not_watched_enough: "Nu ai urmărit destul din clip.",
   invalid_checkin_code: "Codul nu este corect.",
-  already_redeemed: "Ai revendicat deja recompensa. Reîncarcă pagina ca să vezi codul.",
+  already_redeemed:
+    "Ai revendicat deja recompensa. Reîncarcă pagina ca să vezi codul.",
   out_of_stock: "Recompensa s-a epuizat.",
+  not_enough_concerts: "Mai ai de mers la concerte pentru recompensa asta.",
+  card_is_special: "Cardurile speciale nu se pot crea sau schimba.",
   missing_required_card: "Îți lipsește cardul cerut.",
   missing_required_rarity: "Îți lipsește un card cu raritatea cerută.",
   already_completed: "Ai făcut deja acest quest azi.",
@@ -184,12 +190,12 @@ export async function cancelTrade(tradeId: string) {
 
 async function runCompleteQuest(
   questId: string,
-  proof: { p_seconds_watched?: number; p_checkin_code?: string },
+  checkinCode?: string,
 ): Promise<ActionResult<QuestReward>> {
   const { data, error } = await createAdminClient().rpc("complete_quest", {
     p_user_id: await getUserId(),
     p_quest_id: questId,
-    ...proof,
+    p_checkin_code: checkinCode,
   });
   if (error) return fail(error.message);
 
@@ -197,12 +203,11 @@ async function runCompleteQuest(
   return { ok: true, data: data as QuestReward };
 }
 
-/** For every quest except videos, which the database rejects without watch time. */
 export async function completeQuest(
   questId: string,
   checkinCode?: string,
 ): Promise<ActionResult<QuestReward>> {
-  if (checkinCode === undefined) return runCompleteQuest(questId, {});
+  if (checkinCode === undefined) return runCompleteQuest(questId);
 
   // Fans send the code that is on the venue's screen right now. Only then does the
   // server pass on the concert's permanent code, which never reaches a browser.
@@ -218,28 +223,65 @@ export async function completeQuest(
     .eq("id", questId)
     .single<{ checkin_code: string | null }>();
   if (quest.error) return fail(quest.error.message);
-  return runCompleteQuest(questId, {
-    p_checkin_code: quest.data.checkin_code ?? undefined,
-  });
+  return runCompleteQuest(questId, quest.data.checkin_code ?? undefined);
 }
 
-export async function startWatching(questId: string) {
-  return createWatchToken(await getUserId(), questId);
+/** Follows or stops following an artist, whose news then appear on Home. */
+export async function setFavorite(
+  artistId: string,
+  isFavorite: boolean,
+): Promise<ActionResult<null>> {
+  const row = { user_id: await getUserId(), artist_id: artistId };
+  const favorites = createAdminClient().from("favorite_artists");
+  const { error } = isFavorite
+    ? await favorites.upsert(row, { ignoreDuplicates: true })
+    : await favorites.delete().match(row);
+  if (error) return fail(error.message);
+
+  revalidatePath("/", "layout");
+  return { ok: true, data: null };
 }
 
-export async function completeWatchQuest(
-  questId: string,
-  token: string,
-  secondsWatched: number,
-): Promise<ActionResult<QuestReward>> {
-  const elapsed = readWatchToken(token, await getUserId(), questId);
-  if (elapsed === null || !Number.isFinite(secondsWatched)) {
-    return {
-      ok: false,
-      error: "Sesiunea de vizionare a expirat. Pornește clipul din nou.",
-    };
-  }
-  return runCompleteQuest(questId, {
-    p_seconds_watched: Math.max(0, Math.min(Math.floor(secondsWatched), elapsed)),
+/** Gives the special card to a fan who came through an artist's link. */
+export async function claimArtistCard(
+  slug: string,
+  source: string,
+): Promise<ActionResult<null>> {
+  const { error } = await createAdminClient().rpc("claim_artist_link", {
+    p_user_id: await getUserId(),
+    p_slug: slug,
+    p_source: toSource(source),
   });
+  if (error) return fail(error.message);
+
+  revalidatePath("/", "layout");
+  return { ok: true, data: null };
+}
+
+/** Hides the news shown on Home until the next ones. */
+export async function markNewsSeen() {
+  const { error } = await createAdminClient()
+    .from("profiles")
+    .update({ news_seen_at: new Date().toISOString() })
+    .eq("id", await getUserId());
+  if (error) console.error("Marking news as seen failed:", error.message);
+  revalidatePath("/", "layout");
+}
+
+/** The path of the fan's public collection page, which exists from the first share on. */
+export async function createShareLink() {
+  const userId = await getUserId();
+  const supabase = createAdminClient();
+  // Keeps an earlier code, so that links already sent go on working.
+  await supabase
+    .from("profiles")
+    .update({ share_code: randomBytes(6).toString("hex") })
+    .eq("id", userId)
+    .is("share_code", null);
+  const { data } = await supabase
+    .from("profiles")
+    .select("share_code")
+    .eq("id", userId)
+    .single<{ share_code: string }>();
+  return data ? `/f/${data.share_code}` : "/"; // before supabase/upgrade.sql
 }

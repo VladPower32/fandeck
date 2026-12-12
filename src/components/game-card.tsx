@@ -2,14 +2,16 @@ import { CardArt, hasArt } from "@/components/card-art";
 import { Logo } from "@/components/logo";
 import { Tilt } from "@/components/tilt";
 import { glow } from "@/lib/glow";
-import type { Rarity } from "@/lib/types";
+import type { CardLook } from "@/lib/types";
 
-export const RARITY_STYLE: Record<Rarity, { label: string; color: string }> = {
-  common: { label: "Common", color: "var(--color-rarity-common)" },
-  rare: { label: "Rare", color: "var(--color-rarity-rare)" },
-  epic: { label: "Epic", color: "var(--color-rarity-epic)" },
-  legendary: { label: "Legendary", color: "var(--color-rarity-legendary)" },
-};
+export const RARITY_STYLE: Record<CardLook, { label: string; color: string }> =
+  {
+    common: { label: "Common", color: "var(--color-rarity-common)" },
+    rare: { label: "Rare", color: "var(--color-rarity-rare)" },
+    epic: { label: "Epic", color: "var(--color-rarity-epic)" },
+    legendary: { label: "Legendary", color: "var(--color-rarity-legendary)" },
+    special: { label: "Special", color: "var(--color-rarity-special)" },
+  };
 
 const SPARKS = 16;
 
@@ -27,7 +29,7 @@ function getInitials(name: string) {
     .join("");
 }
 
-function RarityBadge({ rarity }: { rarity: Rarity }) {
+function RarityBadge({ rarity }: { rarity: CardLook }) {
   const { label, color } = RARITY_STYLE[rarity];
   return (
     <span
@@ -44,7 +46,7 @@ type GameCardProps = {
   title: string;
   artistName: string;
   color: string;
-  rarity: Rarity;
+  rarity: CardLook;
   serial: number;
   maxSupply: number | null;
   copies?: number;

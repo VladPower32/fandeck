@@ -3,15 +3,23 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { CardViewer } from "@/components/card-viewer";
 import { EmptyState } from "@/components/empty-state";
+import { MissingCard } from "@/components/game-card";
 import { MissingCardSlot } from "@/components/missing-card-slot";
 import { PageTransition } from "@/components/page-transition";
 import { ProgressBar } from "@/components/progress-bar";
+import { ShareCollectionButton } from "@/components/share-collection-button";
 import { CollectionSkeleton } from "@/components/skeleton";
 import { getCollection, getSparks } from "@/lib/data";
 import { count, sparks as formatSparks } from "@/lib/format";
 import { glow } from "@/lib/glow";
+import { getLook } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Colecție" };
+
+const HOW_TO_GET = {
+  link: "Îl primești prin linkul artistului",
+  concert: "Îl primești la primul concert",
+};
 
 export default function CollectionPage() {
   return (
@@ -41,13 +49,16 @@ async function Collection() {
           Apasă pe un card care îți lipsește ca să-l creezi.
         </p>
       )}
-      <Link
-        href="/schimburi"
-        transitionTypes={["nav-forward"]}
-        className="btn btn-secondary mt-5 w-full lg:w-fit"
-      >
-        Schimbă duplicate cu alți fani
-      </Link>
+      <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+        <Link
+          href="/schimburi"
+          transitionTypes={["nav-forward"]}
+          className="btn btn-secondary"
+        >
+          Schimbă duplicate cu alți fani
+        </Link>
+        <ShareCollectionButton />
+      </div>
       {ownedCount === 0 && (
         <div className="mt-6">
           <EmptyState
@@ -75,19 +86,30 @@ async function Collection() {
             </p>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-5">
-            {cards.map(({ id, title, rarity, max_supply, serials }) => {
+            {cards.map((item) => {
+              const { id, rarity, special, max_supply, serials } = item;
               const card = {
-                title,
+                title: item.title,
                 artistName: artist.name,
                 color: artist.color,
-                rarity,
+                rarity: getLook(item),
                 maxSupply: max_supply,
               };
+              if (special && serials.length === 0) {
+                return (
+                  <div key={id}>
+                    <MissingCard {...card} />
+                    <p className="mt-2 text-sm text-muted">
+                      {HOW_TO_GET[special]}
+                    </p>
+                  </div>
+                );
+              }
               return (
                 <MissingCardSlot
                   key={id}
                   cardId={id}
-                  card={card}
+                  card={{ ...card, rarity }}
                   balance={sparks}
                   isOwned={serials.length > 0}
                 >

@@ -4,13 +4,16 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActivityChart } from "@/components/activity-chart";
 import { Countdown } from "@/components/countdown";
+import { InviteLinks } from "@/components/invite-links";
 import { NoDashboardAccess } from "@/components/no-dashboard-access";
 import { Skeleton } from "@/components/skeleton";
+import { PublishNews } from "@/components/publish-news";
 import { StartDrop } from "@/components/start-drop";
 import { getArtistDashboard } from "@/lib/artist-dashboard";
 import { DROP } from "@/lib/drops";
 import { count, points } from "@/lib/format";
 import { glow } from "@/lib/glow";
+import { invitePath } from "@/lib/invites";
 import { canViewDashboards } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Dashboard artist" };
@@ -34,8 +37,8 @@ async function Dashboard({
   if (!dashboard) notFound();
 
   const stats = [
-    { label: "Fani unici", value: dashboard.uniqueFans },
-    { label: "Minute ascultate", value: dashboard.minutesWatched },
+    { label: "Fani care te urmăresc", value: dashboard.followers },
+    { label: "Carduri obținute", value: dashboard.cardsCollected },
     { label: "Check-in-uri la concerte", value: dashboard.concertCheckins },
   ];
 
@@ -51,7 +54,7 @@ async function Dashboard({
           <div key={label} className={`${panelClass} glow-soft`}>
             <dt className="text-sm text-muted">{label}</dt>
             <dd className="mt-2 font-display text-6xl leading-none font-extrabold tracking-tighter">
-              {value.toLocaleString("ro-RO")}
+              {value?.toLocaleString("ro-RO") ?? "–"}
             </dd>
           </div>
         ))}
@@ -97,21 +100,48 @@ async function Dashboard({
         )}
       </div>
 
+      <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
+        {dashboard.invite && (
+          <section className={`${panelClass} min-w-0`}>
+            <h2 className="text-2xl">Linkul tău pentru fani</h2>
+            <p className="mt-1 text-sm text-muted">
+              Pune-l în bio sau sub clipuri. Cine vine prin el te urmărește și
+              primește un card special cu tine.{" "}
+              <Link
+                href={invitePath(dashboard.invite.slug, "other")}
+                className="font-medium text-foreground underline underline-offset-4"
+              >
+                Vezi pagina
+              </Link>
+            </p>
+            <InviteLinks {...dashboard.invite} />
+          </section>
+        )}
+
+        {dashboard.news && (
+          <section className={`${panelClass} min-w-0`}>
+            <h2 className="text-2xl">Anunță-ți fanii</h2>
+            <p className="mt-1 text-sm text-muted">
+              Noutatea apare pe prima pagină a fanilor care te urmăresc
+            </p>
+            <PublishNews artistId={dashboard.artist.id} news={dashboard.news} />
+          </section>
+        )}
+      </div>
+
       <div className="mt-4 grid items-start gap-4 lg:grid-cols-3">
         <section className={`${panelClass} min-w-0 lg:col-span-2`}>
-          <h2 className="text-2xl">
-            Activitate în ultimele 30 de zile
-          </h2>
+          <h2 className="text-2xl">Activitate în ultimele 30 de zile</h2>
           <p className="mt-1 mb-4 text-sm text-muted">
-            Quest-uri completate pe zi
+            Carduri obținute și check-in-uri, pe zi
           </p>
           <ActivityChart activity={dashboard.activity} />
         </section>
 
-        <section className={panelClass}>
+        <section className={`${panelClass} min-w-0`}>
           <h2 className="text-2xl">Top 10 fani</h2>
           <p className="mt-1 mb-3 text-sm text-muted">
-            După punctele câștigate la quest-urile artistului
+            După cardurile tale și check-in-urile la concert
           </p>
           {dashboard.topFans.length === 0 ? (
             <p className="text-sm">Niciun fan activ încă.</p>
@@ -121,18 +151,16 @@ async function Dashboard({
                 <tr>
                   <th className="w-8 py-2 text-left font-medium">#</th>
                   <th className="text-left font-medium">Fan</th>
-                  <th className="text-right font-medium">Quest-uri</th>
                   <th className="text-right font-medium">Puncte</th>
                 </tr>
               </thead>
               <tbody className="tabular-nums">
-                {dashboard.topFans.map((fan, i) => (
-                  <tr key={fan.id} className="border-t border-border">
-                    <td className="py-2 text-muted">{i + 1}</td>
+                {dashboard.topFans.map((fan) => (
+                  <tr key={fan.place} className="border-t border-border">
+                    <td className="py-2 text-muted">{fan.place}</td>
                     <td className="max-w-32 truncate font-medium">
                       {fan.username}
                     </td>
-                    <td className="text-right text-muted">{fan.quests}</td>
                     <td className="text-right font-semibold">
                       {fan.points.toLocaleString("ro-RO")}
                     </td>

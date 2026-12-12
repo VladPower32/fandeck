@@ -6,8 +6,10 @@ import { CheckMark } from "@/components/check-mark";
 import { Countdown } from "@/components/countdown";
 import { DemoPoints } from "@/components/demo-points";
 import { EmptyState } from "@/components/empty-state";
+import { FavoriteArtists } from "@/components/favorite-artists";
 import { Flame } from "@/components/flame";
 import { GameCard } from "@/components/game-card";
+import { NewsFeed } from "@/components/news-feed";
 import { PackArt } from "@/components/pack-art";
 import { PackOpener } from "@/components/pack-opener";
 import { PageTransition } from "@/components/page-transition";
@@ -15,17 +17,20 @@ import { ProgressBar } from "@/components/progress-bar";
 import { HomeSkeleton } from "@/components/skeleton";
 import {
   getArtists,
+  getConcertCounts,
   getLatestCards,
   getPacks,
   getPacksUntilLegendary,
   getProfile,
   getQuests,
+  getRewards,
 } from "@/lib/data";
 import { getShopPacks, isExpired } from "@/lib/drops";
+import { getFavorites } from "@/lib/favorites";
 import { count, days, points } from "@/lib/format";
 import { glow } from "@/lib/glow";
 import { isDemoAccount } from "@/lib/session";
-import type { Pack } from "@/lib/types";
+import type { Artist, Pack } from "@/lib/types";
 
 const DEFAULT_PACK_COLOR = "var(--color-pack)"; // packs that are not tied to an artist
 const QUESTS_SHOWN = 5;
@@ -53,6 +58,9 @@ async function HomeContent() {
     quests,
     latestCards,
     untilLegendary,
+    favorites,
+    rewards,
+    concerts,
     isDemo,
   ] = await Promise.all([
     getProfile(),
@@ -61,16 +69,37 @@ async function HomeContent() {
     getQuests(),
     getLatestCards(2),
     getPacksUntilLegendary(),
+    getFavorites(),
+    getRewards(),
+    getConcertCounts(),
     isDemoAccount(),
   ]);
   const packs = getShopPacks(allPacks);
-  // A live drop when there is one, otherwise the cheapest pack still on sale.
+  // The free first pack, then a live drop, otherwise the cheapest pack still on sale.
   const featured =
-    packs.find((pack) => pack.remaining > 0 && !isExpired(pack)) ?? packs[0];
+    packs.find((pack) => pack.cost_points === 0 && pack.remaining > 0) ??
+    packs.find((pack) => pack.remaining > 0 && !isExpired(pack)) ??
+    packs[0];
   const others = packs.filter((pack) => pack !== featured);
   const colorOf = (pack: Pack) =>
     artists.find((artist) => artist.id === pack.artist_id)?.color ??
     DEFAULT_PACK_COLOR;
+  const news = (favorites?.news ?? []).flatMap((item) => {
+    const artist = artists.find(({ id }) => id === item.artist_id);
+    return artist
+      ? [{ ...item, artistName: artist.name, color: artist.color }]
+      : [];
+  });
+  // The path to the next reward, for the favourite the fan has seen live most often.
+  const loyalTo = artists
+    .filter(({ id }) => favorites?.artistIds.includes(id) || concerts.has(id))
+    .sort((a, b) => (concerts.get(b.id) ?? 0) - (concerts.get(a.id) ?? 0))
+    .at(0);
+  const attended = (loyalTo && concerts.get(loyalTo.id)) ?? 0;
+  const nextReward = rewards.find(
+    (reward) =>
+      reward.artist_id === loyalTo?.id && reward.concertsNeeded > attended,
+  );
   const canOpen = featured && featured.cost_points <= profile.points;
 
   return (
@@ -86,6 +115,8 @@ async function HomeContent() {
           {days(profile.streakDays)}
         </p>
       </div>
+
+      {news.length > 0 && <NewsFeed news={news} />}
 
       <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-16">
         {featured ? (
@@ -110,6 +141,22 @@ async function HomeContent() {
             profile={profile}
             isMainAction={!canOpen}
           />
+
+          {loyalTo && nextReward && (
+            <NextReward
+              artist={loyalTo}
+              attended={attended}
+              title={nextReward.title}
+              concertsNeeded={nextReward.concertsNeeded}
+            />
+          )}
+
+          {favorites && (
+            <FavoriteArtists
+              artists={artists}
+              favoriteIds={favorites.artistIds}
+            />
+          )}
 
           {(others.length > 0 || untilLegendary !== null) && (
             <section className="mt-section flex flex-col gap-5">
@@ -139,6 +186,13 @@ async function HomeContent() {
       </div>
     </>
   );
+}
+
+function formatOffer(pack: Pack) {
+  const cards = count(pack.cards_per_pack, "card", "carduri");
+  return pack.cost_points === 0
+    ? `Primul tău pachet e gratuit: ${cards}`
+    : `${cards} la ${points(pack.cost_points)}`;
 }
 
 type PackProps = { pack: Pack; color: string; balance: number };
@@ -189,8 +243,7 @@ function FeaturedPack({
       )}
       <h2 className={`${isLive ? "mt-1" : "mt-7"} text-4xl`}>{pack.name}</h2>
       <p className="mt-2 text-balance text-muted">
-        {count(pack.cards_per_pack, "card", "carduri")} la{" "}
-        {points(pack.cost_points)}. Mai sunt{" "}
+        {formatOffer(pack)}. Mai sunt{" "}
         {count(pack.remaining, "pachet", "pachete")}.
       </p>
       <div className="mt-5 flex flex-col gap-3">
@@ -225,8 +278,7 @@ function ShopPack({ pack, color, balance }: PackProps) {
           </p>
         )}
         <p className="text-sm text-muted">
-          {count(pack.cards_per_pack, "card", "carduri")} la{" "}
-          {points(pack.cost_points)}. Mai sunt{" "}
+          {formatOffer(pack)}. Mai sunt{" "}
           {count(pack.remaining, "pachet", "pachete")}.
         </p>
         <PackOpener
@@ -237,6 +289,40 @@ function ShopPack({ pack, color, balance }: PackProps) {
         />
       </div>
     </article>
+  );
+}
+
+/** How many more concerts until the next reward of an artist. */
+function NextReward({
+  artist,
+  attended,
+  title,
+  concertsNeeded,
+}: {
+  artist: Artist;
+  attended: number;
+  title: string;
+  concertsNeeded: number;
+}) {
+  return (
+    <section className="mt-section" style={glow(artist.color)}>
+      <h2 className="text-3xl">Drumul tău cu {artist.name}</h2>
+      <p className="mt-2 mb-4">
+        {attended === 0
+          ? "Primul concert te așteaptă."
+          : `Ai fost la ${count(attended, "concert", "concerte")}.`}{" "}
+        Încă {count(concertsNeeded - attended, "concert", "concerte")} până la{" "}
+        <strong className="text-glow">{title}</strong>.
+      </p>
+      <ProgressBar value={attended} max={concertsNeeded} />
+      <Link
+        href={`/recompense?artist=${artist.id}`}
+        transitionTypes={["nav-forward"]}
+        className="btn btn-secondary mt-5"
+      >
+        Vezi recompensele
+      </Link>
+    </section>
   );
 }
 

@@ -5,6 +5,13 @@ import { getSupabaseConfig } from "@/lib/supabase/config";
 const GUEST_ONLY_PATHS = ["/login", "/signup"];
 const PUBLIC_PATHS = [...GUEST_ONLY_PATHS, "/auth/confirm"];
 
+/** Pages for visitors: artists' links, shared collections, and the pictures in link previews. */
+const isPublic = (pathname: string) =>
+  PUBLIC_PATHS.includes(pathname) ||
+  pathname.startsWith("/a/") ||
+  pathname.startsWith("/f/") ||
+  pathname.startsWith("/opengraph-image");
+
 /** Refreshes the Supabase session and keeps signed-out visitors out of the app. */
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -39,7 +46,7 @@ export async function proxy(request: NextRequest) {
     isSignedIn = Boolean(data?.claims);
   }
 
-  if (!isSignedIn && !PUBLIC_PATHS.includes(pathname)) {
+  if (!isSignedIn && !isPublic(pathname)) {
     return redirectTo("/login", request, response);
   }
   if (isSignedIn && GUEST_ONLY_PATHS.includes(pathname)) {

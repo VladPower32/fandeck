@@ -7,11 +7,120 @@
 -- 2. A Legendary is certain at the latest in the 10th pack since the last one.
 -- 3. Fans can trade duplicates, one for one, within the same rarity.
 -- 4. Each artist has a ranking of fans.
+-- 5. The video quests end; the daily login and sharing now give 60 and 40 points.
+-- 6. Fans choose favourite artists and get their news on Home.
+-- 7. A fan's first pack is free, and the daily pack is refilled every day.
+-- 8. Reward codes can be marked as used, and collections have a public page.
+-- 9. Every artist has a link to share, /a/<slug>, and two special cards: one for coming
+--    through the link, one for the first check-in at a concert.
+-- 10. Rewards also ask for concerts: merch 1, tickets 3, meet & greet 7.
 
 begin;
 
 alter table public.profiles
-add column if not exists sparks int not null default 0 check (sparks >= 0);
+add column if not exists sparks int not null default 0 check (sparks >= 0),
+add column if not exists share_code text unique,
+add column if not exists news_seen_at timestamptz;
+alter table public.packs add column if not exists restocked_on date;
+alter table public.reward_redemptions add column if not exists used_at timestamptz;
+
+alter table public.artists add column if not exists slug text unique;
+alter table public.cards add column if not exists special text
+check (special in ('link', 'concert'));
+
+update public.artists
+set slug = lower(translate(replace(name, ' ', '-'), 'ăâîșțĂÂÎȘȚ', 'aaistAAIST'))
+where slug is null;
+
+insert into public.cards (artist_id, title, rarity, special)
+select a.id, a.name || kind.ending, 'epic', kind.special
+from public.artists a
+cross join (values (' în studio', 'link'), (' live', 'concert')) as kind (ending, special)
+where not exists (
+  select 1 from public.cards c where c.artist_id = a.id and c.special = kind.special
+);
+
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'rewards' and column_name = 'requires_concerts'
+  ) then
+    alter table public.rewards
+    add column requires_concerts int check (requires_concerts > 0);
+    update public.rewards
+    set requires_concerts = case kind when 'merch' then 1 when 'ticket' then 3 else 7 end;
+    alter table public.rewards drop constraint if exists rewards_check;
+    alter table public.rewards add constraint rewards_check check (
+      num_nonnulls(requires_card_id, requires_rarity, cost_points, requires_concerts) > 0
+    );
+  end if;
+end;
+$$;
+
+update public.packs set restocked_on = (now() at time zone 'Europe/Bucharest')::date
+where name = 'Pachet zilnic' and restocked_on is null;
+
+update public.quests set active = false where type = 'youtube_watch';
+update public.quests set points = 60 where type = 'daily_login' and points = 10;
+update public.quests set points = 40 where type = 'share' and points = 20;
+
+-- The artists whose news a fan gets on Home.
+create table if not exists public.favorite_artists (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  artist_id uuid not null references public.artists (id) on delete cascade,
+  primary key (user_id, artist_id)
+);
+create index if not exists favorite_artists_artist_idx on public.favorite_artists (artist_id);
+
+-- Fans who came through the link that an artist shares.
+create table if not exists public.artist_referrals (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  artist_id uuid not null references public.artists (id) on delete cascade,
+  source text not null check (source in ('instagram', 'youtube', 'tiktok', 'other')),
+  joined_at timestamptz not null default now(),
+  primary key (user_id, artist_id)
+);
+create index if not exists artist_referrals_artist_idx on public.artist_referrals (artist_id);
+
+-- Published from the artist dashboard.
+create table if not exists public.artist_news (
+  id uuid primary key default gen_random_uuid(),
+  artist_id uuid not null references public.artists (id) on delete cascade,
+  kind text not null check (kind in ('song', 'album', 'concert', 'other')),
+  title text not null check (char_length(title) between 1 and 80),
+  url text check (url ~ '^https://'),
+  published_at timestamptz not null default now()
+);
+create index if not exists artist_news_artist_idx on public.artist_news (artist_id, published_at desc);
+
+alter table public.favorite_artists enable row level security;
+alter table public.artist_news enable row level security;
+alter table public.artist_referrals enable row level security;
+revoke all on public.artist_referrals from public, anon, authenticated;
+grant select, insert, update, delete on public.artist_referrals to service_role;
+revoke all on public.favorite_artists, public.artist_news from public, anon, authenticated;
+grant select, insert, update, delete on public.favorite_artists, public.artist_news to service_role;
+grant select on public.favorite_artists to authenticated;
+grant select on public.artist_news to anon, authenticated;
+drop policy if exists "Fans read their own favourites" on public.favorite_artists;
+create policy "Fans read their own favourites" on public.favorite_artists
+  for select to authenticated using ((select auth.uid()) = user_id);
+drop policy if exists "Catalog is readable" on public.artist_news;
+create policy "Catalog is readable" on public.artist_news for select to anon, authenticated using (true);
+
+-- A fan's very first pack is free, as long as it is one with cards from every artist.
+create or replace function public.has_free_pack(p_user_id uuid)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select not exists (select 1 from public.pack_openings where user_id = p_user_id);
+$$;
+
+revoke execute on function public.has_free_pack(uuid) from public, anon, authenticated;
+grant execute on function public.has_free_pack(uuid) to service_role;
 
 create or replace function public.packs_until_legendary(p_user_id uuid)
 returns int
@@ -53,6 +162,8 @@ declare
   v_sparks int;
   v_total_sparks int := 0;
   v_needs_legendary boolean;
+  v_cost int;
+  v_today date := (now() at time zone 'Europe/Bucharest')::date;
   v_cards jsonb := '[]';
 begin
   select * into v_profile from public.profiles where id = p_user_id for no key update;
@@ -61,16 +172,26 @@ begin
   select * into v_pack from public.packs where id = p_pack_id for no key update;
   if not found then raise exception 'pack_not_found'; end if;
   if v_pack.ends_at <= now() then raise exception 'pack_expired'; end if;
+  if v_pack.restocked_on < v_today then
+    update public.packs set remaining = total_supply, restocked_on = v_today
+    where id = p_pack_id
+    returning * into v_pack;
+  end if;
   if v_pack.remaining = 0 then raise exception 'pack_sold_out'; end if;
-  if v_profile.points < v_pack.cost_points then raise exception 'not_enough_points'; end if;
+
+  v_cost := case
+    when v_pack.artist_id is null and public.has_free_pack(p_user_id) then 0
+    else v_pack.cost_points
+  end;
+  if v_profile.points < v_cost then raise exception 'not_enough_points'; end if;
 
   v_needs_legendary := public.packs_until_legendary(p_user_id) = 1;
 
   update public.packs set remaining = remaining - 1 where id = p_pack_id;
-  update public.profiles set points = points - v_pack.cost_points where id = p_user_id;
+  update public.profiles set points = points - v_cost where id = p_user_id;
 
   insert into public.pack_openings (user_id, pack_id, points_spent)
-  values (p_user_id, p_pack_id, v_pack.cost_points)
+  values (p_user_id, p_pack_id, v_cost)
   returning id into v_opening_id;
 
   -- Lock every card that could drop, in a fixed order. This keeps serials and
@@ -89,6 +210,7 @@ begin
       select c.id, c.rarity
       from public.cards c
       where (v_pack.artist_id is null or c.artist_id = v_pack.artist_id)
+        and c.special is null
         and (c.max_supply is null or c.minted < c.max_supply)
     ),
     drawn as (
@@ -153,13 +275,227 @@ begin
 
   return jsonb_build_object(
     'pack_opening_id', v_opening_id,
-    'points', v_profile.points - v_pack.cost_points,
+    'points', v_profile.points - v_cost,
     'sparks', v_profile.sparks + v_total_sparks,
     'remaining', v_pack.remaining - 1,
     'cards', v_cards
   );
 end;
 $$;
+
+-- Gives an artist's special card, unless the fan already has it. Returns its title and
+-- serial, or null when there is nothing to give.
+create or replace function public.give_special_card(p_user_id uuid, p_artist_id uuid, p_special text)
+returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_card public.cards;
+begin
+  select * into v_card from public.cards
+  where artist_id = p_artist_id and special = p_special
+    and (max_supply is null or minted < max_supply)
+  order by id limit 1
+  for no key update;
+  if not found or exists (
+    select 1 from public.user_cards where user_id = p_user_id and card_id = v_card.id
+  ) then
+    return null;
+  end if;
+
+  update public.cards set minted = minted + 1 where id = v_card.id returning * into v_card;
+  insert into public.user_cards (user_id, card_id, serial)
+  values (p_user_id, v_card.id, v_card.minted);
+  return jsonb_build_object('title', v_card.title, 'serial', v_card.minted);
+end;
+$$;
+
+-- For a fan who came through the artist's link: follows the artist, remembers where the
+-- fan came from the first time, and gives the special card once.
+-- Errors: profile_not_found, artist_not_found
+create or replace function public.claim_artist_link(p_user_id uuid, p_slug text, p_source text)
+returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_artist_id uuid;
+begin
+  perform 1 from public.profiles where id = p_user_id for no key update;
+  if not found then raise exception 'profile_not_found'; end if;
+  select id into v_artist_id from public.artists where slug = p_slug;
+  if not found then raise exception 'artist_not_found'; end if;
+
+  insert into public.artist_referrals (user_id, artist_id, source)
+  values (p_user_id, v_artist_id, p_source)
+  on conflict do nothing;
+  insert into public.favorite_artists (user_id, artist_id)
+  values (p_user_id, v_artist_id)
+  on conflict do nothing;
+  return public.give_special_card(p_user_id, v_artist_id, 'link');
+end;
+$$;
+
+-- How many of an artist's concerts the fan has checked in at.
+create or replace function public.concerts_attended(p_user_id uuid, p_artist_id uuid)
+returns int
+language sql
+stable
+set search_path = ''
+as $$
+  select count(*)::int
+  from public.quest_completions qc
+  join public.quests q on q.id = qc.quest_id
+  where qc.user_id = p_user_id
+    and q.artist_id = p_artist_id
+    and q.type = 'concert_checkin';
+$$;
+
+create or replace function public.complete_quest(
+  p_user_id uuid,
+  p_quest_id uuid,
+  p_seconds_watched int default null,
+  p_checkin_code text default null
+)
+returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_profile public.profiles;
+  v_quest public.quests;
+  v_today date := (now() at time zone 'Europe/Bucharest')::date;
+begin
+  select * into v_profile from public.profiles where id = p_user_id for no key update;
+  if not found then raise exception 'profile_not_found'; end if;
+
+  select * into v_quest from public.quests where id = p_quest_id;
+  if not found then raise exception 'quest_not_found'; end if;
+  if not v_quest.active then raise exception 'quest_inactive'; end if;
+
+  if v_quest.type = 'youtube_watch'
+    and coalesce(p_seconds_watched, 0) < v_quest.min_seconds then
+    raise exception 'not_watched_enough';
+  end if;
+
+  if v_quest.type = 'concert_checkin'
+    and upper(trim(coalesce(p_checkin_code, ''))) <> upper(trim(v_quest.checkin_code)) then
+    raise exception 'invalid_checkin_code';
+  end if;
+
+  insert into public.quest_completions (user_id, quest_id, day, seconds_watched)
+  values (
+    p_user_id,
+    p_quest_id,
+    v_today,
+    case when v_quest.type = 'youtube_watch' then p_seconds_watched end
+  )
+  on conflict (user_id, quest_id, day) do nothing;
+  if not found then raise exception 'already_completed'; end if;
+
+  -- The first quest of the day extends the streak, or restarts it after a gap.
+  update public.profiles
+  set
+    points = points + v_quest.points,
+    streak_days = case
+      when last_active_date = v_today then streak_days
+      when last_active_date = v_today - 1 then streak_days + 1
+      else 1
+    end,
+    last_active_date = v_today
+  where id = p_user_id
+  returning * into v_profile;
+
+  return jsonb_build_object(
+    'points_earned', v_quest.points,
+    'points', v_profile.points,
+    'streak_days', v_profile.streak_days,
+    'special_card', case when v_quest.type = 'concert_checkin' then
+      public.give_special_card(p_user_id, v_quest.artist_id, 'concert')
+    end
+  );
+end;
+$$;
+
+create or replace function public.redeem_reward(p_user_id uuid, p_reward_id uuid)
+returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_profile public.profiles;
+  v_reward public.rewards;
+  v_cost int;
+  v_code text;
+begin
+  select * into v_profile from public.profiles where id = p_user_id for no key update;
+  if not found then raise exception 'profile_not_found'; end if;
+
+  select * into v_reward from public.rewards where id = p_reward_id for no key update;
+  if not found then raise exception 'reward_not_found'; end if;
+
+  if exists (
+    select 1 from public.reward_redemptions
+    where user_id = p_user_id and reward_id = p_reward_id
+  ) then
+    raise exception 'already_redeemed';
+  end if;
+
+  if v_reward.stock = 0 then raise exception 'out_of_stock'; end if;
+
+  if public.concerts_attended(p_user_id, v_reward.artist_id)
+    < coalesce(v_reward.requires_concerts, 0) then
+    raise exception 'not_enough_concerts';
+  end if;
+
+  if v_reward.requires_card_id is not null and not exists (
+    select 1 from public.user_cards
+    where user_id = p_user_id and card_id = v_reward.requires_card_id
+  ) then
+    raise exception 'missing_required_card';
+  end if;
+
+  if v_reward.requires_rarity is not null and not exists (
+    select 1
+    from public.user_cards uc
+    join public.cards c on c.id = uc.card_id
+    where uc.user_id = p_user_id
+      and c.artist_id = v_reward.artist_id
+      and c.special is null
+      and c.rarity >= v_reward.requires_rarity
+  ) then
+    raise exception 'missing_required_rarity';
+  end if;
+
+  v_cost := coalesce(v_reward.cost_points, 0);
+  if v_profile.points < v_cost then raise exception 'not_enough_points'; end if;
+
+  update public.rewards set stock = stock - 1 where id = p_reward_id;
+  update public.profiles set points = points - v_cost where id = p_user_id;
+
+  v_code := 'FAN-' || upper(left(replace(gen_random_uuid()::text, '-', ''), 10));
+  insert into public.reward_redemptions (user_id, reward_id, code)
+  values (p_user_id, p_reward_id, v_code);
+
+  return jsonb_build_object(
+    'code', v_code,
+    'points', v_profile.points - v_cost,
+    'stock', v_reward.stock - 1
+  );
+end;
+$$;
+
+revoke execute on function
+  public.give_special_card(uuid, uuid, text),
+  public.claim_artist_link(uuid, text, text),
+  public.concerts_attended(uuid, uuid)
+from public, anon, authenticated;
+grant execute on function
+  public.give_special_card(uuid, uuid, text),
+  public.claim_artist_link(uuid, text, text),
+  public.concerts_attended(uuid, uuid)
+to service_role;
 
 -- Makes a card the fan misses out of Scântei: Common 20, Rare 60, Epic 200, Legendary 600.
 -- The app shows the same costs; see src/lib/sparks.ts.
@@ -179,6 +515,7 @@ begin
 
   select * into v_card from public.cards where id = p_card_id for no key update;
   if not found then raise exception 'card_not_found'; end if;
+  if v_card.special is not null then raise exception 'card_is_special'; end if;
   if exists (
     select 1 from public.user_cards where user_id = p_user_id and card_id = p_card_id
   ) then
@@ -261,6 +598,12 @@ begin
   if not found then raise exception 'card_not_found'; end if;
   select rarity into v_wanted_rarity from public.cards where id = p_wanted_card_id;
   if not found then raise exception 'card_not_found'; end if;
+  if exists (
+    select 1 from public.cards
+    where id in (p_card_id, p_wanted_card_id) and special is not null
+  ) then
+    raise exception 'card_is_special';
+  end if;
   if v_rarity <> v_wanted_rarity then raise exception 'different_rarity'; end if;
 
   if public.spare_copies(p_user_id, p_card_id) < 1 then raise exception 'no_spare_copy'; end if;
@@ -342,24 +685,44 @@ begin
 end;
 $$;
 
--- The top 10 fans of an artist, by points earned from that artist's quests in the last
--- 30 days, plus the asking fan's own row when they are further down.
+-- The top 10 fans of an artist, plus the asking fan's own row when they are further
+-- down. Counted are the points from that artist's concerts in the last 30 days and every
+-- different card owned: Common 10, Rare 30, special 50, Epic 100, Legendary 300.
 create or replace function public.artist_ranking(p_artist_id uuid, p_user_id uuid)
 returns table (place int, username text, points int, is_me boolean)
 language sql
 stable
 set search_path = ''
 as $$
-  with ranked as (
-    select
-      qc.user_id,
-      sum(q.points)::int as points,
-      (row_number() over (order by sum(q.points) desc, qc.user_id))::int as place
+  with earned as (
+    select qc.user_id, q.points
     from public.quest_completions qc
     join public.quests q on q.id = qc.quest_id
     where q.artist_id = p_artist_id
+      and q.type = 'concert_checkin'
       and qc.day > (now() at time zone 'Europe/Bucharest')::date - 30
-    group by qc.user_id
+    union all
+    select owned.user_id, case
+      when owned.special is not null then 50
+      when owned.rarity = 'common' then 10
+      when owned.rarity = 'rare' then 30
+      when owned.rarity = 'epic' then 100
+      else 300
+    end
+    from (
+      select distinct uc.user_id, c.id, c.rarity, c.special
+      from public.user_cards uc
+      join public.cards c on c.id = uc.card_id
+      where c.artist_id = p_artist_id
+    ) owned
+  ),
+  ranked as (
+    select
+      e.user_id,
+      sum(e.points)::int as points,
+      (row_number() over (order by sum(e.points) desc, e.user_id))::int as place
+    from earned e
+    group by e.user_id
   )
   select r.place, p.username, r.points, r.user_id = p_user_id
   from ranked r

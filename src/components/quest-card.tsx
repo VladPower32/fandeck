@@ -5,14 +5,14 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import {
   type ActionResult,
   completeQuest,
-  completeWatchQuest,
   type QuestReward,
 } from "@/app/(app)/actions";
 import { CheckMark } from "@/components/check-mark";
+import { GameCard } from "@/components/game-card";
 import { QrScanner } from "@/components/qr-scanner";
-import { WatchQuest } from "@/components/watch-quest";
-import { count, days, points } from "@/lib/format";
+import { days, points } from "@/lib/format";
 import { glow } from "@/lib/glow";
+import { shareCollection } from "@/lib/share-collection";
 import type { Artist, Quest } from "@/lib/types";
 
 type QuestCardProps = {
@@ -23,46 +23,14 @@ type QuestCardProps = {
   onOpen: () => void;
 };
 
-/** Says what the quest asks for; the button then says what happens on a tap. */
-function getTitle(quest: Quest) {
-  if (quest.type === "youtube_watch") {
-    return `${count(quest.min_seconds ?? 0, "secundă", "secunde")} din clip`;
-  }
-  if (quest.type === "concert_checkin") return "Ești la concert?";
-  return quest.title;
-}
-
 const buttonClass = "btn btn-primary w-full";
 
 const ICONS: Record<Quest["type"], string> = {
-  youtube_watch: "M7 4l13 8-13 8z",
   concert_checkin:
     "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2z",
   daily_login: "M12 3v10M6.5 7a8 8 0 1 0 11 0",
   share: "M12 15V3M8 7l4-4 4 4M5 12v8h14v-8",
 };
-
-/** Resolves to false when the fan closes the share sheet. */
-async function shareApp() {
-  const url = window.location.origin;
-  if (!navigator.share) {
-    await navigator.clipboard.writeText(url);
-    return true;
-  }
-  try {
-    await navigator.share({
-      title: "FanDeck",
-      text: "Vezi colecția mea!",
-      url,
-    });
-    return true;
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
-      return false;
-    }
-    throw error;
-  }
-}
 
 /** A row in the list; the open one is larger and has the quest's action. */
 export function QuestCard({
@@ -72,7 +40,6 @@ export function QuestCard({
   isOpen,
   onOpen,
 }: QuestCardProps) {
-  const [isWatching, setIsWatching] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
   const [reward, setReward] = useState<QuestReward>();
   const [error, setError] = useState<string>();
@@ -105,7 +72,7 @@ export function QuestCard({
     submit(() => completeQuest(quest.id, code));
   }
 
-  const title = getTitle(quest);
+  const title = artist ? `Concert ${artist.name}` : quest.title;
   const icon = isCompleted ? (
     <CheckMark />
   ) : (
@@ -130,7 +97,6 @@ export function QuestCard({
         aria-expanded={false}
         onClick={() => {
           isTapped.current = true;
-          setIsWatching(false);
           setIsScanning(false);
           onOpen();
         }}
@@ -170,20 +136,6 @@ export function QuestCard({
         </p>
       </div>
 
-      {/* Outside the completed check, so that the clip keeps playing afterwards. */}
-      {isWatching && (
-        <WatchQuest
-          questId={quest.id}
-          videoId={quest.youtube_video_id ?? ""}
-          minSeconds={quest.min_seconds ?? 0}
-          isPending={isPending}
-          isDone={isCompleted}
-          onWatched={(token, seconds) =>
-            submit(() => completeWatchQuest(quest.id, token, seconds))
-          }
-        />
-      )}
-
       {reward && (
         <motion.div
           role="status"
@@ -196,8 +148,25 @@ export function QuestCard({
             +{points(reward.points_earned)}
           </p>
           <p className="mt-2 text-sm">
-            Streak: {days(reward.streak_days)} · Total: {points(reward.points)}
+            Ai {points(reward.points)} și un streak de{" "}
+            {days(reward.streak_days)}
           </p>
+          {reward.special_card && artist && (
+            <div className="mt-5">
+              <p className="mb-4 font-semibold text-balance">
+                Primul tău concert {artist.name}! Ai primit un card special.
+              </p>
+              <div className="mx-auto w-44">
+                <GameCard
+                  {...reward.special_card}
+                  artistName={artist.name}
+                  color={artist.color}
+                  rarity="special"
+                  maxSupply={null}
+                />
+              </div>
+            </div>
+          )}
         </motion.div>
       )}
 
@@ -205,16 +174,6 @@ export function QuestCard({
         !reward && <p className="text-sm text-muted">Completat azi</p>
       ) : (
         <>
-          {quest.type === "youtube_watch" && !isWatching && (
-            <button
-              type="button"
-              onClick={() => setIsWatching(true)}
-              className={buttonClass}
-            >
-              Urmărește clipul
-            </button>
-          )}
-
           {quest.type === "concert_checkin" && (
             <>
               {isScanning && (
@@ -287,7 +246,7 @@ export function QuestCard({
               disabled={isPending}
               onClick={() =>
                 submit(async () =>
-                  (await shareApp()) ? completeQuest(quest.id) : null,
+                  (await shareCollection()) ? completeQuest(quest.id) : null,
                 )
               }
               className={buttonClass}

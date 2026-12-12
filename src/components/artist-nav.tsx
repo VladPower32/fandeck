@@ -23,14 +23,22 @@ export function ArtistNav({ artists }: { artists: Artist[] }) {
                 : "border-border text-muted hover:text-foreground"
             }`}
           >
-            <span
-              aria-hidden
-              className="size-2.5 rounded-full bg-(--glow)"
-            />
+            <span aria-hidden className="size-2.5 rounded-full bg-(--glow)" />
             {name}
           </Link>
         );
       })}
+      <Link
+        href="/artist/verifica"
+        aria-current={pathname === "/artist/verifica" ? "page" : undefined}
+        className={`flex h-11 items-center px-4 text-sm font-medium underline-offset-4 ${
+          pathname === "/artist/verifica"
+            ? "text-foreground underline"
+            : "text-muted hover:text-foreground"
+        }`}
+      >
+        Verifică un cod
+      </Link>
     </nav>
   );
 }

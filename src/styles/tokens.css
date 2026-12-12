@@ -27,6 +27,7 @@
   --color-rarity-rare: #3b82f6;
   --color-rarity-epic: #a855f7;
   --color-rarity-legendary: #f59e0b;
+  --color-rarity-special: #34d399; /* cards with the artist, never in packs */
 
   /* Large sizes are only used for titles and figures, so their lines sit close */
   --text-lg--line-height: 1.2;

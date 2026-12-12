@@ -3,7 +3,7 @@ import type { DayActivity } from "@/lib/artist-dashboard";
 // White stays apart from every artist's colour, also for colour-blind readers.
 const SERIES = [
   { key: "checkins", label: "Check-in-uri", color: "var(--color-foreground)" },
-  { key: "videos", label: "Clipuri urmărite", color: "var(--glow)" },
+  { key: "cards", label: "Carduri obținute", color: "var(--glow)" },
 ] as const;
 
 const dayFormat = new Intl.DateTimeFormat("ro-RO", {
@@ -21,9 +21,9 @@ function tickStep(max: number) {
   return Math.max(1, step);
 }
 
-/** Quests completed per day, as stacked columns with a tooltip for each day. */
+/** Cards obtained and concert check-ins per day, as stacked columns with a tooltip for each day. */
 export function ActivityChart({ activity }: { activity: DayActivity[] }) {
-  const totals = activity.map(({ videos, checkins }) => videos + checkins);
+  const totals = activity.map(({ cards, checkins }) => cards + checkins);
   const max = Math.max(...totals);
   const peak = totals.indexOf(max);
   const step = tickStep(max);
@@ -65,7 +65,7 @@ export function ActivityChart({ activity }: { activity: DayActivity[] }) {
               key={entry.day}
               tabIndex={0}
               role="img"
-              aria-label={`${formatDay(entry.day)}: ${entry.videos} clipuri urmărite, ${entry.checkins} check-in-uri`}
+              aria-label={`${formatDay(entry.day)}: ${entry.cards} carduri obținute, ${entry.checkins} check-in-uri`}
               className="group relative flex h-full flex-1 flex-col items-center justify-end outline-none hover:bg-white/5 focus-visible:bg-white/10"
             >
               {i === peak && max > 0 && (
@@ -130,7 +130,7 @@ export function ActivityChart({ activity }: { activity: DayActivity[] }) {
           <thead className="text-muted">
             <tr>
               <th className="py-1 text-left font-medium">Ziua</th>
-              <th className="font-medium">Clipuri urmărite</th>
+              <th className="font-medium">Carduri obținute</th>
               <th className="font-medium">Check-in-uri</th>
             </tr>
           </thead>
@@ -138,7 +138,7 @@ export function ActivityChart({ activity }: { activity: DayActivity[] }) {
             {activity.toReversed().map((entry) => (
               <tr key={entry.day} className="border-t border-border">
                 <td className="py-1 text-left">{formatDay(entry.day)}</td>
-                <td>{entry.videos}</td>
+                <td>{entry.cards}</td>
                 <td>{entry.checkins}</td>
               </tr>
             ))}

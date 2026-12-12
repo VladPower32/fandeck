@@ -3,6 +3,7 @@
 import type { AuthError } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import { DEMO_SIGNUP_CODE } from "@/lib/demo";
+import { invitePath, toSource } from "@/lib/invites";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
@@ -40,6 +41,14 @@ function readCredentials(formData: FormData) {
   };
 }
 
+/** Back to the artist's page for a fan who came through an artist's link. */
+function getDestination(formData: FormData) {
+  const slug = String(formData.get("artist") ?? "");
+  return /^[a-z0-9-]+$/.test(slug)
+    ? invitePath(slug, toSource(formData.get("s")))
+    : "/";
+}
+
 export async function login(
   _state: AuthFormState,
   formData: FormData,
@@ -54,7 +63,7 @@ export async function login(
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) return { email, error: toMessage(error) };
 
-  redirect("/");
+  redirect(getDestination(formData));
 }
 
 export async function signup(
@@ -85,7 +94,7 @@ export async function signup(
   const signIn = await supabase.auth.signInWithPassword({ email, password });
   if (signIn.error) return { email, error: toMessage(signIn.error) };
 
-  redirect("/");
+  redirect(getDestination(formData));
 }
 
 export async function logout() {

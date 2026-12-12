@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { AuthLink } from "@/components/invite-fields";
 import { SignupForm } from "@/components/signup-form";
 
 export const metadata: Metadata = { title: "Cont nou" };
@@ -11,9 +11,7 @@ export default function SignupPage() {
       <SignupForm />
       <p className="text-sm text-muted">
         Ai deja cont?{" "}
-        <Link href="/login" className="font-semibold text-accent">
-          Autentifică-te
-        </Link>
+        <AuthLink href="/login">Autentifică-te</AuthLink>
       </p>
     </>
   );

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { AuthForm } from "@/components/auth-form";
+import { AuthLink } from "@/components/invite-fields";
 import { login } from "../actions";
 
 export const metadata: Metadata = { title: "Autentificare" };
@@ -16,9 +16,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
       <AuthForm action={login} submitLabel="Intră în cont" />
       <p className="text-sm text-muted">
         Nu ai cont?{" "}
-        <Link href="/signup" className="font-semibold text-accent">
-          Creează unul
-        </Link>
+        <AuthLink href="/signup">Creează unul</AuthLink>
       </p>
     </>
   );

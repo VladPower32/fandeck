@@ -6,12 +6,20 @@ import { createClient } from "@/lib/supabase/server";
 
 const DEMO_EMAIL = "demo@fandeck.test"; // the account prepared by supabase/seed.sql
 
-const getClaims = cache(async () => {
+const readClaims = cache(async () => {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
-  if (!data) redirect("/login");
-  return data.claims;
+  return data?.claims ?? null;
 });
+
+async function getClaims() {
+  return (await readClaims()) ?? redirect("/login");
+}
+
+/** Id of the visitor, or null for a guest. For pages that guests can see too. */
+export async function getVisitorId() {
+  return (await readClaims())?.sub ?? null;
+}
 
 /** Id of the signed-in fan, from the verified token. Redirects guests to login. */
 export async function getUserId() {

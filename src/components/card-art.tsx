@@ -160,11 +160,190 @@ function Crown({ fill = GOLD }: { fill?: string }) {
   );
 }
 
+type Performer = { name: string; skin: string; look: ReactNode };
+
+const PERFORMERS: Performer[] = [
+  {
+    name: "Nova Rece",
+    skin: "#e8c4a8",
+    look: (
+      <>
+        <path
+          d="M22 92Q18 16 50 16T78 92L66 84Q72 30 50 30T34 84z"
+          fill="#e6edf5"
+        />
+        <path
+          d="M30 80Q24 28 50 26T70 80"
+          stroke="#aebccb"
+          strokeWidth={2}
+          {...line}
+        />
+        <path
+          d="M34 43h14v8q-7 4-14 0zM52 43h14v8q-7 4-14 0zM48 45h4"
+          fill={NIGHT}
+          stroke={NIGHT}
+        />
+        <path
+          d="M37 45l4 4M55 45l4 4"
+          stroke="#7fe0ff"
+          strokeWidth={1.6}
+          {...line}
+        />
+      </>
+    ),
+  },
+  {
+    name: "Mira Vânt",
+    skin: "#f1cdb4",
+    look: (
+      <>
+        <path
+          d="M34 50Q28 18 52 18Q74 18 72 46Q84 44 96 54Q84 54 80 62Q90 64 94 74Q76 70 68 80Q70 56 62 38Q46 42 38 36z"
+          fill="#c81e3a"
+        />
+        <path
+          d="M66 34Q78 46 90 52M66 44Q74 60 86 68"
+          stroke="#ff6b81"
+          strokeWidth={1.6}
+          {...line}
+        />
+        <path
+          d="M39 47q3-3 6 0M55 47q3-3 6 0"
+          stroke={NIGHT}
+          strokeWidth={1.8}
+          {...line}
+        />
+        <circle cx={35} cy={58} r={2.6} fill={GOLD} />
+      </>
+    ),
+  },
+  {
+    name: "Dax Bloc",
+    skin: "#8d5a3b",
+    look: (
+      <>
+        <path d="M33 38Q32 18 50 18T67 38z" fill={NIGHT} />
+        <path d="M30 36h34q16 0 20 6q-20 2-54 0z" fill="#26262f" />
+        <path d="M44 26h12v7H44z" fill={GOLD} />
+        <path d="M39 49h7M54 49h7" stroke={NIGHT} strokeWidth={2} {...line} />
+        <path d="M38 58Q40 70 50 70T62 58Q56 62 50 61T38 58z" fill={NIGHT} />
+        <path
+          d="M34 80Q50 104 66 80"
+          stroke={GOLD}
+          strokeWidth={3.4}
+          {...line}
+        />
+      </>
+    ),
+  },
+  {
+    name: "Lumi",
+    skin: "#f3d6c4",
+    look: (
+      <>
+        <path
+          d="M30 66V40Q30 18 50 18T70 40V66H63V40Q50 44 37 38V66z"
+          fill="#f5f0ff"
+        />
+        <path d="M34 43h32v8H34z" fill={NIGHT} />
+        <path d="M36 47h28" stroke={GREEN} strokeWidth={2.6} {...line} />
+        <path
+          d="M29 48V38Q29 13 50 13T71 38V48"
+          stroke={NIGHT}
+          strokeWidth={3.4}
+          {...line}
+        />
+        <path d="M24 42h8v16h-8zM68 42h8v16h-8z" fill={NIGHT} />
+      </>
+    ),
+  },
+];
+
+/** The artist from the shoulders up, at the studio microphone or under the stage lights. */
+function Portrait({
+  skin,
+  look,
+  isLive,
+}: Omit<Performer, "name"> & { isLive: boolean }) {
+  return (
+    <>
+      {isLive ? (
+        <>
+          <path
+            d="M8 0L-14 110H34zM92 0L66 110H114z"
+            fill="#fff"
+            opacity={0.28}
+          />
+          <Rays
+            x={50}
+            y={46}
+            n={24}
+            from={44}
+            to={66}
+            width={1.6}
+            opacity={0.55}
+          />
+        </>
+      ) : (
+        <g fill={NIGHT} opacity={0.2}>
+          {range(20).map((i) => (
+            <path
+              key={i}
+              d={`M${(i % 4) * 25 + 2} ${Math.floor(i / 4) * 22 + 2}h21l-10.5 18z`}
+            />
+          ))}
+        </g>
+      )}
+      <path d="M8 140Q8 88 36 80L50 86L64 80Q92 88 92 140z" fill={NIGHT} />
+      <path d="M43 60h14v20q-7 8-14 0z" fill={skin} />
+      <path d="M43 68q7 6 14 0v5q-7 5-14 0z" fill={NIGHT} opacity={0.25} />
+      <ellipse cx={50} cy={47} rx={15} ry={19} fill={skin} />
+      <path d="M46 59q4 2.5 8 0" stroke={NIGHT} strokeWidth={1.8} {...line} />
+      {look}
+      {isLive ? (
+        <g transform="rotate(38 66 74)">
+          <path d="M63 74h6l-1 26h-4z" fill="#26262f" />
+          <circle cx={66} cy={70} r={6} fill="#d7dbe2" />
+          <path
+            d="M60 70h12M66 64v12"
+            stroke={NIGHT}
+            strokeWidth={0.8}
+            opacity={0.5}
+          />
+        </g>
+      ) : (
+        <g>
+          <path d="M20 140V76" stroke={NIGHT} strokeWidth={3} />
+          <path d="M13 50q0-8 7-8t7 8v16q0 8-7 8t-7-8z" fill="#d7dbe2" />
+          <path
+            d="M13 54h14M13 59h14M13 64h14"
+            stroke={NIGHT}
+            strokeWidth={1.2}
+            opacity={0.5}
+          />
+        </g>
+      )}
+      {isLive && <Crowd y={122} />}
+    </>
+  );
+}
+
 /**
  * One original drawing per card, by title. They are drawn on a 100×140 canvas; the
  * title covers everything below about 95. currentColor is the artist's colour.
  */
 const ART: Record<string, ReactNode> = {
+  // Special cards, with the artist
+  ...Object.fromEntries(
+    PERFORMERS.flatMap(({ name, ...performer }) => [
+      [
+        `${name} în studio`,
+        <Portrait key="studio" {...performer} isLive={false} />,
+      ],
+      [`${name} live`, <Portrait key="live" {...performer} isLive />],
+    ]),
+  ),
+
   // Nova Rece
   "Prima Ninsoare": (
     <>

@@ -52,7 +52,8 @@ export async function getTrades() {
   const mine = offers.filter((offer) => offer.user_id === userId);
   const cards = new Map<string, TradeCard>();
   for (const { artist, cards: group } of collection) {
-    for (const { id, title, rarity, serials } of group) {
+    for (const { id, title, rarity, special, serials } of group) {
+      if (special) continue; // never traded, as in create_trade in schema.sql
       const promised = mine.filter((offer) => offer.card_id === id).length;
       cards.set(id, {
         id,

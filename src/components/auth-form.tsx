@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { InviteFields } from "@/components/invite-fields";
 import type { AuthFormState } from "@/app/(auth)/actions";
 
 type AuthFormProps = {
@@ -13,6 +14,7 @@ export function AuthForm({ action, submitLabel }: AuthFormProps) {
 
   return (
     <form action={formAction} className="flex flex-col gap-4">
+      <InviteFields />
       <label className="flex flex-col gap-2 text-sm font-medium">
         Email
         <input

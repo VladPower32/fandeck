@@ -48,7 +48,8 @@ export function PackOpener({
 
     const result = await openPack(pack.id).catch(() => ({
       ok: false as const,
-      error: "Nu am primit răspuns. Verifică în Colecție dacă ai primit cardurile.",
+      error:
+        "Nu am primit răspuns. Verifică în Colecție dacă ai primit cardurile.",
     }));
     if (result.ok) {
       setCards(result.data);
@@ -60,7 +61,7 @@ export function PackOpener({
     }
   }
 
-  let label = "Deschide";
+  let label = pack.cost_points === 0 ? "Deschide gratuit" : "Deschide";
   if (isExpired) label = "S-a încheiat";
   else if (pack.remaining === 0) label = "Epuizat";
   else if (missing > 0) label = `Îți mai trebuie ${formatPoints(missing)}`;

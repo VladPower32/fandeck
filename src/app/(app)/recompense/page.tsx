@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { ArtistTabs } from "@/components/artist-tabs";
 import { EmptyState } from "@/components/empty-state";
 import { PageTransition } from "@/components/page-transition";
 import { ProgressBar } from "@/components/progress-bar";
 import { QrCode } from "@/components/qr-code";
 import { RewardClaim } from "@/components/reward-claim";
 import { ListSkeleton } from "@/components/skeleton";
-import { getRewards } from "@/lib/data";
+import { getArtists, getConcertCounts, getRewards } from "@/lib/data";
+import { getFavorites } from "@/lib/favorites";
 import { count } from "@/lib/format";
 import { glow } from "@/lib/glow";
 import type { RewardKind } from "@/lib/types";
@@ -19,20 +21,36 @@ const KIND_LABELS: Record<RewardKind, string> = {
   meet_greet: "Meet & greet",
 };
 
-export default function RewardsPage() {
+type Props = Pick<PageProps<"/recompense">, "searchParams">;
+
+export default function RewardsPage({ searchParams }: Props) {
   return (
     <PageTransition>
       <h1 className="text-5xl">Recompense</h1>
       <Suspense fallback={<ListSkeleton blocks={3} className="h-52" />}>
-        <Rewards />
+        <Rewards searchParams={searchParams} />
       </Suspense>
     </PageTransition>
   );
 }
 
-async function Rewards() {
-  const rewards = await getRewards();
-  if (rewards.length === 0) {
+async function Rewards({ searchParams }: Props) {
+  const [{ artist: artistId }, all, allArtists, concerts, favorites] =
+    await Promise.all([
+      searchParams,
+      getRewards(),
+      getArtists(),
+      getConcertCounts(),
+      getFavorites(),
+    ]);
+  // The artists the fan goes to see first, then the favourites.
+  const score = ({ id }: { id: string }) =>
+    (concerts.get(id) ?? 0) + (favorites?.artistIds.includes(id) ? 0.5 : 0);
+  const artists = allArtists
+    .filter(({ id }) => all.some((reward) => reward.artist_id === id))
+    .sort((a, b) => score(b) - score(a));
+  const artist = artists.find(({ id }) => id === artistId) ?? artists[0];
+  if (!artist) {
     return (
       <div className="mt-6">
         <EmptyState
@@ -42,15 +60,36 @@ async function Rewards() {
       </div>
     );
   }
-  const unlockedCount = rewards.filter((reward) => reward.isUnlocked).length;
+  const rewards = all.filter((reward) => reward.artist_id === artist.id);
+  const attended = concerts.get(artist.id) ?? 0;
+  const next = rewards.find((reward) => reward.concertsNeeded > attended);
+  const waiting = all.filter((r) => r.isUnlocked && !r.isUsed && r.stock > 0);
 
   return (
     <>
-      <p className="mt-3 mb-3 text-muted">
-        Ai deblocat {unlockedCount} din{" "}
-        {count(rewards.length, "recompensă", "recompense")}
-      </p>
-      <ProgressBar value={unlockedCount} max={rewards.length} />
+      <ArtistTabs
+        path="/recompense"
+        artists={artists}
+        currentId={artist.id}
+        markedIds={waiting.map((reward) => reward.artist_id)}
+        markLabel="Ai o recompensă deblocată"
+      />
+      <div className="mt-6" style={glow(artist.color)}>
+        <p className="text-lg font-semibold">
+          {attended === 0
+            ? `Încă n-ai fost la un concert ${artist.name}`
+            : `Ai fost la ${count(attended, "concert", "concerte")} ${artist.name}`}
+        </p>
+        <p className="mt-1 mb-3 text-muted">
+          {next
+            ? `Încă ${count(next.concertsNeeded - attended, "concert", "concerte")} până la: ${next.title}`
+            : "Ai destule concerte pentru toate recompensele."}
+        </p>
+        <ProgressBar
+          value={attended}
+          max={next?.concertsNeeded ?? Math.max(attended, 1)}
+        />
+      </div>
       <ul className="mt-6 grid gap-4 lg:grid-cols-2">
         {rewards.map((reward, i) => (
           <li
@@ -69,11 +108,8 @@ async function Rewards() {
               className={`flex items-start justify-between gap-3 ${reward.isUnlocked ? "" : "opacity-45 grayscale"}`}
             >
               <div>
-                <p className="text-sm text-muted">
-                  <span className="font-semibold text-glow">
-                    {reward.artist?.name}
-                  </span>{" "}
-                  · {KIND_LABELS[reward.kind]}
+                <p className="text-sm font-semibold text-glow">
+                  {KIND_LABELS[reward.kind]}
                 </p>
                 <h2 className="mt-1 text-2xl">{reward.title}</h2>
               </div>
@@ -84,11 +120,13 @@ async function Rewards() {
                     : "bg-surface-raised text-muted"
                 }`}
               >
-                {reward.code
-                  ? "Revendicat"
-                  : reward.isUnlocked
-                    ? "Deblocat"
-                    : "Blocat"}
+                {reward.isUsed
+                  ? "Folosit"
+                  : reward.code
+                    ? "Revendicat"
+                    : reward.isUnlocked
+                      ? "Deblocat"
+                      : "Blocat"}
               </span>
             </div>
 
@@ -131,7 +169,12 @@ async function Rewards() {
                 rewardId={reward.id}
                 isSoldOut={reward.stock === 0}
                 ticket={
-                  reward.code ? (
+                  reward.isUsed ? (
+                    <p className="text-sm text-muted">
+                      Ai primit deja recompensa. Codul {reward.code} nu mai e
+                      valabil.
+                    </p>
+                  ) : reward.code ? (
                     <div className="flex flex-col items-center gap-3 rounded-card border border-dashed border-(--glow)/50 bg-background/70 p-card text-center">
                       <QrCode
                         code={reward.code}
