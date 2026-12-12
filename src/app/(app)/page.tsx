@@ -22,6 +22,7 @@ import {
   getLatestCards,
   getPacks,
   getPacksUntilLegendary,
+  getPointsToday,
   getProfile,
   getQuests,
   getRewards,
@@ -67,6 +68,7 @@ async function HomeContent() {
     attendance,
     concerts,
     isDemo,
+    pointsToday,
   ] = await Promise.all([
     getProfile(),
     getPacks(),
@@ -79,6 +81,7 @@ async function HomeContent() {
     getConcertCounts(),
     getConcerts(),
     isDemoAccount(),
+    getPointsToday(),
   ]);
   const packs = getShopPacks(allPacks);
   // The free first pack, then a live drop, otherwise the cheapest pack still on sale.
@@ -138,6 +141,7 @@ async function HomeContent() {
             color={colorOf(featured)}
             balance={profile.points}
             cards={latestCards}
+            pointsToday={pointsToday}
           />
         ) : (
           <div className="mt-6">
@@ -220,7 +224,15 @@ function FeaturedPack({
   color,
   balance,
   cards,
-}: PackProps & { cards: Awaited<ReturnType<typeof getLatestCards>> }) {
+  pointsToday,
+}: PackProps & {
+  cards: Awaited<ReturnType<typeof getLatestCards>>;
+  pointsToday: number;
+}) {
+  // The daily pack is worth a day of quests. A fan's first one is free, so it has no goal.
+  const hasDailyGoal =
+    pack.artist_id === null && pack.ends_at === null && pack.cost_points > 0;
+  const progress = Math.min(pointsToday, pack.cost_points);
   const isLive = pack.ends_at !== null && !isExpired(pack);
 
   return (
@@ -257,18 +269,34 @@ function FeaturedPack({
       )}
       <h2 className={`${isLive ? "mt-1" : "mt-7"} text-4xl`}>{pack.name}</h2>
       <p className="mt-2 text-balance text-muted">
-        {formatOffer(pack)}. Mai sunt{" "}
-        {count(pack.remaining, "pachet", "pachete")}.
+        {hasDailyGoal ? (
+          "Fă quest-urile de azi și deschide-l"
+        ) : (
+          <>
+            {formatOffer(pack)}. Mai sunt{" "}
+            {count(pack.remaining, "pachet", "pachete")}.
+          </>
+        )}
       </p>
       <div className="mt-5 flex flex-col gap-3">
-        {balance < pack.cost_points && (
-          <ProgressBar value={balance} max={pack.cost_points} />
+        {hasDailyGoal ? (
+          <div className="mb-2">
+            <ProgressBar value={progress} max={pack.cost_points} />
+            <p className="mt-2 text-sm font-semibold tabular-nums">
+              {progress}/{pack.cost_points} până la pachetul de azi
+            </p>
+          </div>
+        ) : (
+          balance < pack.cost_points && (
+            <ProgressBar value={balance} max={pack.cost_points} />
+          )
         )}
         <PackOpener
           pack={pack}
           color={color}
           isExpired={isExpired(pack)}
           balance={balance}
+          isHighlighted={hasDailyGoal && progress === pack.cost_points}
         />
       </div>
     </section>

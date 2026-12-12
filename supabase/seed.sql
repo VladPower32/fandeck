@@ -28,7 +28,7 @@ $$;
 truncate
   public.trade_offers, public.reward_redemptions, public.user_cards, public.pack_openings,
   public.quest_completions, public.favorite_artists, public.artist_news,
-  public.artist_referrals, public.ticket_clicks, public.concert_locations, public.concerts, public.rewards, public.quests, public.packs,
+  public.artist_referrals, public.ticket_clicks, public.card_votes, public.concert_locations, public.concerts, public.rewards, public.quests, public.packs,
   public.cards, public.artists;
 
 delete from auth.users where email like 'sim\_fan\_%@sim.fandeck.test';
@@ -116,7 +116,7 @@ cross join (values
   ('Meet & greet cu ', true, 'meet_greet', null, true, 7, 2)
 ) as r (title, is_named, kind, rarity, needs_all_cards, concerts, stock);
 
--- Logging in and sharing pay for a daily pack every two days.
+-- Logging in, voting and sharing pay for one daily pack a day.
 insert into public.quests (artist_id, type, title, points, checkin_code)
 select
   id, 'concert_checkin'::public.quest_type, 'Check-in la concertul ' || name, 150,
@@ -129,6 +129,8 @@ select
 from public.artists
 union all
 select null, 'daily_login', 'Intră zilnic în aplicație', 10, null
+union all
+select null, 'card_vote', 'Votează cardul zilei', 50, null
 union all
 select null, 'share', 'Distribuie colecția ta', 40, null;
 
@@ -242,6 +244,20 @@ cross join sim_fans f
 -- activity averages 0.8, so 1.25 keeps the attendance rates above. Depending on f
 -- also makes Postgres roll random() per fan rather than once per concert.
 where random() < concert.attendance * f.activity * 1.25;
+
+-- Today's votes, so that the first real vote already has something to compare with.
+insert into public.card_votes (user_id, day, card_id)
+select
+  f.id, (now() at time zone 'Europe/Bucharest')::date,
+  (public.daily_vote_cards())[case when random() < 0.6 then 1 else 2 end]
+from sim_fans f
+where random() < f.activity * 0.5;
+
+insert into public.quest_completions (user_id, quest_id, day, completed_at)
+select v.user_id, q.id, v.day, now()
+from public.card_votes v
+cross join public.quests q
+where q.type = 'card_vote';
 
 -- Ticket pages opened: by most fans who then came, by some who did not, and by now also
 -- for the next concerts. Nobody opens one in the future or after the concert.

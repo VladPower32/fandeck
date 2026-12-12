@@ -3,7 +3,7 @@
 import { type ReactNode, useState } from "react";
 import { QuestCard } from "@/components/quest-card";
 import type { Concert } from "@/lib/concerts";
-import type { Artist, Quest } from "@/lib/types";
+import type { Artist, Quest, VoteCard } from "@/lib/types";
 
 type QuestBoardProps = {
   quests: {
@@ -12,12 +12,13 @@ type QuestBoardProps = {
     concert?: Concert;
     isDone: boolean;
   }[];
+  voteCards: VoteCard[];
   /** What to show under the concerts of today. */
   upcoming?: ReactNode;
 };
 
 /** Today's quests, the everyday ones first, as short rows with one of them open at a time. */
-export function QuestBoard({ quests, upcoming }: QuestBoardProps) {
+export function QuestBoard({ quests, voteCards, upcoming }: QuestBoardProps) {
   // Chosen once, so that a finished quest stays open with its reward.
   const [openId, setOpenId] = useState(() => {
     const open = quests.filter(({ isDone }) => !isDone);
@@ -51,6 +52,7 @@ export function QuestBoard({ quests, upcoming }: QuestBoardProps) {
                       quest={quest}
                       artist={artist}
                       concert={concert}
+                      voteCards={voteCards}
                       isDone={isDone}
                       isOpen={quest.id === openId}
                       onOpen={() => setOpenId(quest.id)}

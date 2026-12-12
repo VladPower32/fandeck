@@ -23,6 +23,11 @@
 --     streak. The ranking only counts cards: 1, 3, 10 or 30 each, by rarity.
 -- 16. Rewards no longer cost points. They ask for concerts and for a Rare, an Epic, a
 --     Legendary or all the cards of the artist.
+-- 17. A third daily quest, worth 50 points: a vote between two cards.
+
+-- A new type can only be used after it has been committed.
+alter type public.quest_type add value if not exists 'card_vote';
+commit;
 
 begin;
 
@@ -95,6 +100,22 @@ where name = 'Pachet zilnic' and restocked_on is null;
 update public.quests set active = false where type = 'youtube_watch';
 update public.quests set points = 10 where type = 'daily_login' and points = 60;
 update public.quests set points = 40 where type = 'share' and points = 20;
+
+-- What each fan chose in the daily vote between two cards.
+create table if not exists public.card_votes (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  day date not null,
+  card_id uuid not null references public.cards (id) on delete cascade,
+  primary key (user_id, day)
+);
+
+alter table public.card_votes enable row level security;
+revoke all on public.card_votes from public, anon, authenticated;
+grant select, insert, update, delete on public.card_votes to service_role;
+
+insert into public.quests (type, title, points)
+select 'card_vote', 'Votează cardul zilei', 50
+where not exists (select 1 from public.quests where type = 'card_vote');
 
 -- The artists whose news a fan gets on Home.
 create table if not exists public.favorite_artists (
@@ -480,6 +501,13 @@ begin
     raise exception 'invalid_checkin_code';
   end if;
 
+  -- The vote itself is saved by vote_card, which then calls this function.
+  if v_quest.type = 'card_vote' and not exists (
+    select 1 from public.card_votes where user_id = p_user_id and day = v_today
+  ) then
+    raise exception 'vote_missing';
+  end if;
+
   if v_quest.type = 'concert_checkin' then
     v_day := public.open_concert_day(v_quest.artist_id);
     if v_day is null then raise exception 'no_concert_now'; end if;
@@ -660,6 +688,69 @@ $$;
 
 revoke execute on function public.craft_card(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.craft_card(uuid, uuid) to service_role;
+
+-- The two cards of today's vote, from different artists. Everyone gets the same ones.
+create or replace function public.daily_vote_cards()
+returns uuid[]
+language sql
+stable
+set search_path = ''
+as $$
+  with today as (
+    select (now() at time zone 'Europe/Bucharest')::date::text as day
+  ),
+  one_each as (
+    select distinct on (c.artist_id) c.id, c.artist_id
+    from public.cards c, today
+    where c.special is null
+    order by c.artist_id, md5(c.id::text || today.day)
+  )
+  select array(
+    select o.id from one_each o, today order by md5(o.artist_id::text || today.day) limit 2
+  );
+$$;
+
+-- Votes for one of today's two cards and completes the quest. vote_share is the percentage
+-- of fans who chose the same card, or null for the first vote of the day.
+-- Errors: profile_not_found, vote_closed, already_completed, and those of complete_quest
+create or replace function public.vote_card(p_user_id uuid, p_card_id uuid)
+returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_today date := (now() at time zone 'Europe/Bucharest')::date;
+  v_quest_id uuid;
+  v_result jsonb;
+  v_share int;
+begin
+  perform 1 from public.profiles where id = p_user_id for no key update;
+  if not found then raise exception 'profile_not_found'; end if;
+  select id into v_quest_id from public.quests where type = 'card_vote' and active limit 1;
+  if v_quest_id is null or p_card_id is null
+    or not (p_card_id = any (public.daily_vote_cards())) then
+    raise exception 'vote_closed';
+  end if;
+
+  insert into public.card_votes (user_id, day, card_id)
+  values (p_user_id, v_today, p_card_id)
+  on conflict do nothing;
+  if not found then raise exception 'already_completed'; end if;
+
+  v_result := public.complete_quest(p_user_id, v_quest_id);
+  select case when count(*) > 1 then
+    round(100.0 * count(*) filter (where card_id = p_card_id) / count(*))
+  end
+  into v_share
+  from public.card_votes where day = v_today;
+  return v_result || jsonb_build_object('vote_share', v_share);
+end;
+$$;
+
+revoke execute on function public.daily_vote_cards(), public.vote_card(uuid, uuid)
+from public, anon, authenticated;
+grant execute on function public.daily_vote_cards(), public.vote_card(uuid, uuid)
+to service_role;
 
 -- A fan gives one copy of card_id for one copy of wanted_card_id. Open until accepted;
 -- withdrawn offers are deleted. Only the server reads it, since offers show other fans.

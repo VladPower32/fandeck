@@ -6,9 +6,10 @@ import {
   type ActionResult,
   completeQuest,
   type QuestReward,
+  voteCard,
 } from "@/app/(app)/actions";
 import { CheckMark } from "@/components/check-mark";
-import { GameCard } from "@/components/game-card";
+import { CardThumbnail, GameCard } from "@/components/game-card";
 import { QrScanner } from "@/components/qr-scanner";
 import { TicketLink } from "@/components/ticket-link";
 import type { Concert } from "@/lib/concerts";
@@ -16,12 +17,13 @@ import { days, points } from "@/lib/format";
 import { glow } from "@/lib/glow";
 import { locate, type Position } from "@/lib/location";
 import { shareCollection } from "@/lib/share-collection";
-import type { Artist, Quest } from "@/lib/types";
+import type { Artist, Quest, VoteCard } from "@/lib/types";
 
 type QuestCardProps = {
   quest: Quest;
   artist: Artist | null;
   concert?: Concert;
+  voteCards: VoteCard[];
   isDone: boolean;
   isOpen: boolean;
   onOpen: () => void;
@@ -33,6 +35,8 @@ const ICONS: Record<Quest["type"], string> = {
   concert_checkin:
     "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2z",
   daily_login: "M12 3v10M6.5 7a8 8 0 1 0 11 0",
+  card_vote:
+    "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z",
   share: "M12 15V3M8 7l4-4 4 4M5 12v8h14v-8",
 };
 
@@ -41,6 +45,7 @@ export function QuestCard({
   quest,
   artist,
   concert,
+  voteCards,
   isDone,
   isOpen,
   onOpen,
@@ -184,6 +189,13 @@ export function QuestCard({
             Ai {points(reward.points)} și un streak de{" "}
             {days(reward.streak_days)}
           </p>
+          {reward.vote_share !== undefined && (
+            <p className="mt-2 text-sm font-semibold">
+              {reward.vote_share === null
+                ? "Ești primul care votează azi"
+                : `${reward.vote_share}% dintre fani au ales la fel`}
+            </p>
+          )}
           {reward.is_capped && (
             <p className="mt-2 text-sm font-semibold">
               Ai atins plafonul, deschide un pachet
@@ -283,6 +295,35 @@ export function QuestCard({
             >
               Revendică FanPoints
             </button>
+          )}
+
+          {quest.type === "card_vote" && (
+            <>
+              <p className="text-sm text-muted">
+                {voteCards.length > 0
+                  ? "Care îți place mai mult?"
+                  : "Votul de azi nu e deschis încă."}
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                {voteCards.map(({ id, title, artistName, color, rarity }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => submit(() => voteCard(id))}
+                    className="rounded-card border-2 border-border p-3 text-center transition-colors hover:border-accent disabled:opacity-50"
+                  >
+                    <span className="sr-only">Votează: </span>
+                    <CardThumbnail
+                      title={title}
+                      artistName={artistName}
+                      color={color}
+                      rarity={rarity}
+                    />
+                  </button>
+                ))}
+              </div>
+            </>
           )}
 
           {quest.type === "share" && (

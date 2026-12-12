@@ -38,7 +38,7 @@ export type Pack = {
 export type Quest = {
   id: string;
   artist_id: string | null;
-  type: "concert_checkin" | "daily_login" | "share";
+  type: "concert_checkin" | "daily_login" | "share" | "card_vote";
   title: string;
   points: number;
 };
@@ -57,6 +57,15 @@ export type Reward = {
   /** Check-ins at the artist's concerts; missing until supabase/upgrade.sql has run. */
   requires_concerts?: number | null;
   stock: number;
+};
+
+/** One of the two cards in the daily vote. */
+export type VoteCard = {
+  id: string;
+  title: string;
+  artistName: string;
+  color: string;
+  rarity: Rarity;
 };
 
 /** A card that just came out of a pack. */

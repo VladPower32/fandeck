@@ -11,6 +11,8 @@ type PackOpenerProps = {
   color: string;
   isExpired: boolean;
   balance: number;
+  /** Makes the button stand out while the pack can be opened. */
+  isHighlighted?: boolean;
 };
 
 export function PackOpener({
@@ -18,6 +20,7 @@ export function PackOpener({
   color,
   isExpired,
   balance,
+  isHighlighted = false,
 }: PackOpenerProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [status, setStatus] = useState<"idle" | "opening" | "opened">("idle");
@@ -72,7 +75,7 @@ export function PackOpener({
         type="button"
         onClick={open}
         disabled={status !== "idle" || isUnavailable}
-        className="btn btn-primary w-full"
+        className={`btn btn-primary w-full ${isHighlighted ? "enabled:glow-strong enabled:outline-2 enabled:outline-offset-4 enabled:outline-(--glow)" : ""}`}
       >
         {label}
       </button>

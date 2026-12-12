@@ -8,7 +8,7 @@ import { ProgressBar } from "@/components/progress-bar";
 import { QuestBoard } from "@/components/quest-board";
 import { ListSkeleton } from "@/components/skeleton";
 import { getConcerts } from "@/lib/concerts";
-import { getArtists, getQuests } from "@/lib/data";
+import { getArtists, getQuests, getVoteCards } from "@/lib/data";
 
 export const metadata: Metadata = { title: "Quests" };
 
@@ -26,10 +26,11 @@ export default function QuestsPage() {
 }
 
 async function QuestList() {
-  const [quests, concerts, artists] = await Promise.all([
+  const [quests, concerts, artists, voteCards] = await Promise.all([
     getQuests(),
     getConcerts(),
     getArtists(),
+    getVoteCards(),
   ]);
   const upcoming = (concerts ?? [])
     .filter((concert) => !concert.isOpen)
@@ -58,6 +59,7 @@ async function QuestList() {
       <ProgressBar value={doneCount} max={daily.length} />
       <QuestBoard
         quests={quests}
+        voteCards={voteCards}
         upcoming={
           upcoming.length > 0 && (
             <>

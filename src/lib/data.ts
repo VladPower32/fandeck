@@ -16,6 +16,7 @@ import {
   type Pack,
   type Quest,
   type Reward,
+  type VoteCard,
 } from "@/lib/types";
 
 export function unwrap<T>(result: { data: T | null; error: PostgrestError | null }) {
@@ -104,8 +105,9 @@ export async function getPacksUntilLegendary() {
 // are left out.
 const QUEST_ORDER: Record<Quest["type"], number> = {
   daily_login: 0,
-  share: 1,
-  concert_checkin: 2,
+  card_vote: 1,
+  share: 2,
+  concert_checkin: 3,
 };
 
 /** Today's quests. The concert ones are only there on the day of a concert. */
@@ -150,6 +152,50 @@ export async function getQuests() {
         quest.type !== "concert_checkin" || concerts === null || concert,
     )
     .sort((a, b) => QUEST_ORDER[a.quest.type] - QUEST_ORDER[b.quest.type]);
+}
+
+/** The two cards of today's vote; none until supabase/upgrade.sql has run. */
+export async function getVoteCards(): Promise<VoteCard[]> {
+  const [{ data }, collection] = await Promise.all([
+    createAdminClient().rpc("daily_vote_cards"),
+    getCollection(),
+  ]);
+  const ids = (data ?? []) as string[];
+  return ids.flatMap((id) =>
+    collection.flatMap(({ artist, cards }) =>
+      cards
+        .filter((card) => card.id === id)
+        .map(({ title, rarity }) => ({
+          id,
+          title,
+          rarity,
+          artistName: artist.name,
+          color: artist.color,
+        })),
+    ),
+  );
+}
+
+/** What the quests completed today are worth, even if the limit cut some of it. */
+export async function getPointsToday() {
+  const userId = await getUserId();
+  const supabase = await createClient();
+  const [quests, completions] = await Promise.all([
+    supabase
+      .from("quests")
+      .select("id, points")
+      .overrideTypes<{ id: string; points: number }[], { merge: false }>(),
+    supabase
+      .from("quest_completions")
+      .select("quest_id")
+      .eq("user_id", userId)
+      .eq("day", dayInRomania())
+      .overrideTypes<{ quest_id: string }[], { merge: false }>(),
+  ]);
+  const done = new Set(unwrap(completions).map(({ quest_id }) => quest_id));
+  return unwrap(quests)
+    .filter(({ id }) => done.has(id))
+    .reduce((sum, quest) => sum + quest.points, 0);
 }
 
 /** Every card, grouped by artist, with the copies the fan owns. */

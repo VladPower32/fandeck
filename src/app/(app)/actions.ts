@@ -27,6 +27,8 @@ export type QuestReward = {
   streak_days: number;
   /** The limit cut the points. Missing until supabase/upgrade.sql has run. */
   is_capped?: boolean;
+  /** After a vote: how many percent chose the same card, or null for the first vote. */
+  vote_share?: number | null;
   /** The artist's card, at the first concert. Missing until supabase/upgrade.sql has run. */
   special_card?: SpecialCard | null;
 };
@@ -55,6 +57,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   already_owned: "Ai deja acest card.",
   card_sold_out: "Toate exemplarele acestui card au fost date.",
   not_enough_sparks: "Nu ai destule Scântei.",
+  vote_closed: "Votul de azi s-a schimbat. Reîncarcă pagina.",
   trade_unavailable: "Oferta nu mai este disponibilă.",
 };
 
@@ -195,6 +198,20 @@ async function runCompleteQuest(
     p_user_id: await getUserId(),
     p_quest_id: questId,
     p_checkin_code: checkinCode,
+  });
+  if (error) return fail(error.message);
+
+  revalidatePath("/", "layout");
+  return { ok: true, data: data as QuestReward };
+}
+
+/** Votes for one of today's two cards, which completes the daily vote quest. */
+export async function voteCard(
+  cardId: string,
+): Promise<ActionResult<QuestReward>> {
+  const { data, error } = await createAdminClient().rpc("vote_card", {
+    p_user_id: await getUserId(),
+    p_card_id: cardId,
   });
   if (error) return fail(error.message);
 

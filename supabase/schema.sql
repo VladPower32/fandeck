@@ -13,7 +13,7 @@ begin;
 -- Declared from lowest to highest, so rarities can be compared with >=.
 create type public.card_rarity as enum ('common', 'rare', 'epic', 'legendary');
 -- youtube_watch is no longer offered; it stays for the history of older databases.
-create type public.quest_type as enum ('youtube_watch', 'concert_checkin', 'daily_login', 'share');
+create type public.quest_type as enum ('youtube_watch', 'concert_checkin', 'daily_login', 'share', 'card_vote');
 create type public.reward_kind as enum ('merch', 'ticket', 'meet_greet');
 
 -- ---------------------------------------------------------------------------
@@ -110,6 +110,14 @@ create table public.quest_completions (
   seconds_watched int check (seconds_watched >= 0),
   completed_at timestamptz not null default now(),
   unique (user_id, quest_id, day)
+);
+
+-- What each fan chose in the daily vote between two cards.
+create table public.card_votes (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  day date not null,
+  card_id uuid not null references public.cards (id) on delete cascade,
+  primary key (user_id, day)
 );
 
 create table public.rewards (
@@ -516,7 +524,7 @@ $$;
 
 -- A concert check-in counts for the day of the concert, also after midnight.
 -- Errors: profile_not_found, quest_not_found, quest_inactive, no_concert_now, not_watched_enough,
---         invalid_checkin_code, already_completed
+--         vote_missing, invalid_checkin_code, already_completed
 create function public.complete_quest(
   p_user_id uuid,
   p_quest_id uuid,
@@ -550,6 +558,13 @@ begin
   if v_quest.type = 'concert_checkin'
     and upper(trim(coalesce(p_checkin_code, ''))) <> upper(trim(v_quest.checkin_code)) then
     raise exception 'invalid_checkin_code';
+  end if;
+
+  -- The vote itself is saved by vote_card, which then calls this function.
+  if v_quest.type = 'card_vote' and not exists (
+    select 1 from public.card_votes where user_id = p_user_id and day = v_today
+  ) then
+    raise exception 'vote_missing';
   end if;
 
   if v_quest.type = 'concert_checkin' then
@@ -599,6 +614,64 @@ begin
       public.give_special_card(p_user_id, v_quest.artist_id, 'concert')
     end
   );
+end;
+$$;
+
+-- The two cards of today's vote, from different artists. Everyone gets the same ones.
+create function public.daily_vote_cards()
+returns uuid[]
+language sql
+stable
+set search_path = ''
+as $$
+  with today as (
+    select (now() at time zone 'Europe/Bucharest')::date::text as day
+  ),
+  one_each as (
+    select distinct on (c.artist_id) c.id, c.artist_id
+    from public.cards c, today
+    where c.special is null
+    order by c.artist_id, md5(c.id::text || today.day)
+  )
+  select array(
+    select o.id from one_each o, today order by md5(o.artist_id::text || today.day) limit 2
+  );
+$$;
+
+-- Votes for one of today's two cards and completes the quest. vote_share is the percentage
+-- of fans who chose the same card, or null for the first vote of the day.
+-- Errors: profile_not_found, vote_closed, already_completed, and those of complete_quest
+create function public.vote_card(p_user_id uuid, p_card_id uuid)
+returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_today date := (now() at time zone 'Europe/Bucharest')::date;
+  v_quest_id uuid;
+  v_result jsonb;
+  v_share int;
+begin
+  perform 1 from public.profiles where id = p_user_id for no key update;
+  if not found then raise exception 'profile_not_found'; end if;
+  select id into v_quest_id from public.quests where type = 'card_vote' and active limit 1;
+  if v_quest_id is null or p_card_id is null
+    or not (p_card_id = any (public.daily_vote_cards())) then
+    raise exception 'vote_closed';
+  end if;
+
+  insert into public.card_votes (user_id, day, card_id)
+  values (p_user_id, v_today, p_card_id)
+  on conflict do nothing;
+  if not found then raise exception 'already_completed'; end if;
+
+  v_result := public.complete_quest(p_user_id, v_quest_id);
+  select case when count(*) > 1 then
+    round(100.0 * count(*) filter (where card_id = p_card_id) / count(*))
+  end
+  into v_share
+  from public.card_votes where day = v_today;
+  return v_result || jsonb_build_object('vote_share', v_share);
 end;
 $$;
 
@@ -1000,6 +1073,7 @@ alter table public.artist_news enable row level security;
 alter table public.artist_referrals enable row level security;
 alter table public.concerts enable row level security;
 alter table public.ticket_clicks enable row level security;
+alter table public.card_votes enable row level security;
 alter table public.concert_locations enable row level security;
 
 -- Supabase may grant broad defaults on new objects; start from nothing.
@@ -1008,7 +1082,7 @@ revoke all on
   public.user_cards, public.quests, public.quest_completions, public.rewards,
   public.reward_redemptions, public.trade_offers, public.favorite_artists,
   public.artist_news, public.artist_referrals, public.concerts, public.ticket_clicks,
-  public.concert_locations, public.artist_stats
+  public.concert_locations, public.card_votes, public.artist_stats
 from public, anon, authenticated;
 
 grant select, insert, update, delete on
@@ -1016,7 +1090,7 @@ grant select, insert, update, delete on
   public.user_cards, public.quests, public.quest_completions, public.rewards,
   public.reward_redemptions, public.trade_offers, public.favorite_artists,
   public.artist_news, public.artist_referrals, public.concerts, public.ticket_clicks,
-  public.concert_locations
+  public.concert_locations, public.card_votes
 to service_role;
 grant select on public.artist_stats to service_role;
 
@@ -1067,6 +1141,8 @@ revoke execute on function
   public.has_free_pack(uuid),
   public.open_pack(uuid, uuid),
   public.complete_quest(uuid, uuid, int, text),
+  public.daily_vote_cards(),
+  public.vote_card(uuid, uuid),
   public.craft_card(uuid, uuid),
   public.give_special_card(uuid, uuid, text),
   public.claim_artist_link(uuid, text, text),
@@ -1086,6 +1162,8 @@ grant execute on function
   public.has_free_pack(uuid),
   public.open_pack(uuid, uuid),
   public.complete_quest(uuid, uuid, int, text),
+  public.daily_vote_cards(),
+  public.vote_card(uuid, uuid),
   public.craft_card(uuid, uuid),
   public.give_special_card(uuid, uuid, text),
   public.claim_artist_link(uuid, text, text),
