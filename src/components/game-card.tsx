@@ -1,6 +1,6 @@
 import type { Rarity } from "@/lib/types";
 
-const RARITY_STYLE: Record<Rarity, { label: string; color: string }> = {
+export const RARITY_STYLE: Record<Rarity, { label: string; color: string }> = {
   common: { label: "Common", color: "#a5a8c9" },
   rare: { label: "Rare", color: "#5cb8ff" },
   epic: { label: "Epic", color: "#d08bff" },
@@ -64,7 +64,7 @@ export function GameCard({
 
   return (
     <article
-      className={frameClass}
+      className={`${frameClass} bg-background`}
       style={{
         borderColor: rarityColor,
         boxShadow: isSpecial ? `0 0 24px ${rarityColor}66` : undefined,

@@ -13,6 +13,7 @@ export type Card = {
 
 export type Pack = {
   id: string;
+  artist_id: string | null;
   name: string;
   cost_points: number;
   cards_per_pack: number;

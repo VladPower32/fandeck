@@ -45,7 +45,7 @@ export const getProfile = cache(async () => {
   };
 });
 
-const getArtists = cache(async () => {
+export const getArtists = cache(async () => {
   const supabase = await createClient();
   return unwrap(
     await supabase
@@ -62,7 +62,7 @@ export async function getPacks() {
     await supabase
       .from("packs")
       .select(
-        "id, name, cost_points, cards_per_pack, total_supply, remaining, ends_at",
+        "id, artist_id, name, cost_points, cards_per_pack, total_supply, remaining, ends_at",
       )
       .order("cost_points")
       .overrideTypes<Pack[], { merge: false }>(),
