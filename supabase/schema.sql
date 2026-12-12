@@ -182,6 +182,16 @@ create table public.concerts (
 create unique index if not exists concerts_artist_day_idx
 on public.concerts (artist_id, ((starts_at at time zone 'Europe/Bucharest')::date));
 
+-- Fans who opened a concert's ticket page, once per concert. Whether they bought a ticket
+-- is known only to the shop.
+create table public.ticket_clicks (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  concert_id uuid not null references public.concerts (id) on delete cascade,
+  clicked_at timestamptz not null default now(),
+  primary key (user_id, concert_id)
+);
+create index if not exists ticket_clicks_concert_idx on public.ticket_clicks (concert_id);
+
 -- Published from the artist dashboard.
 create table public.artist_news (
   id uuid primary key default gen_random_uuid(),
@@ -809,6 +819,62 @@ begin
 end;
 $$;
 
+-- For the artist dashboard: the fans who came through the artist's link, by source, and
+-- how many of them opened a ticket page or checked in at a concert after that.
+create function public.artist_link_results(p_artist_id uuid)
+returns table (source text, fans int, to_tickets int, at_concert int)
+language sql
+stable
+set search_path = ''
+as $$
+  select
+    r.source,
+    count(*)::int,
+    count(*) filter (where exists (
+      select 1
+      from public.ticket_clicks t
+      join public.concerts c on c.id = t.concert_id
+      where t.user_id = r.user_id and c.artist_id = p_artist_id and t.clicked_at >= r.joined_at
+    ))::int,
+    count(*) filter (where exists (
+      select 1
+      from public.quest_completions qc
+      join public.quests q on q.id = qc.quest_id
+      where qc.user_id = r.user_id
+        and q.artist_id = p_artist_id
+        and q.type = 'concert_checkin'
+        and qc.completed_at >= r.joined_at
+    ))::int
+  from public.artist_referrals r
+  where r.artist_id = p_artist_id
+  group by r.source
+  order by count(*) desc, r.source;
+$$;
+
+-- For the artist dashboard: the concerts since 30 days ago, with the fans who opened the
+-- ticket page and the check-ins.
+create function public.artist_concert_results(p_artist_id uuid)
+returns table (id uuid, city text, starts_at timestamptz, to_tickets int, checkins int)
+language sql
+stable
+set search_path = ''
+as $$
+  select
+    c.id, c.city, c.starts_at,
+    (select count(*) from public.ticket_clicks t where t.concert_id = c.id)::int,
+    (
+      select count(*)
+      from public.quest_completions qc
+      join public.quests q on q.id = qc.quest_id
+      where q.artist_id = p_artist_id
+        and q.type = 'concert_checkin'
+        and qc.day = (c.starts_at at time zone 'Europe/Bucharest')::date
+    )::int
+  from public.concerts c
+  where c.artist_id = p_artist_id and c.starts_at > now() - interval '30 days'
+  order by c.starts_at;
+$$;
+
 -- The top 10 fans of an artist, plus the asking fan's own row when they are further
 -- down. Counted are the points from that artist's concerts in the last 30 days and every
 -- different card owned: Common 10, Rare 30, special 50, Epic 100, Legendary 300.
@@ -911,20 +977,22 @@ alter table public.favorite_artists enable row level security;
 alter table public.artist_news enable row level security;
 alter table public.artist_referrals enable row level security;
 alter table public.concerts enable row level security;
+alter table public.ticket_clicks enable row level security;
 
 -- Supabase may grant broad defaults on new objects; start from nothing.
 revoke all on
   public.profiles, public.artists, public.cards, public.packs, public.pack_openings,
   public.user_cards, public.quests, public.quest_completions, public.rewards,
   public.reward_redemptions, public.trade_offers, public.favorite_artists,
-  public.artist_news, public.artist_referrals, public.concerts, public.artist_stats
+  public.artist_news, public.artist_referrals, public.concerts, public.ticket_clicks,
+  public.artist_stats
 from public, anon, authenticated;
 
 grant select, insert, update, delete on
   public.profiles, public.artists, public.cards, public.packs, public.pack_openings,
   public.user_cards, public.quests, public.quest_completions, public.rewards,
   public.reward_redemptions, public.trade_offers, public.favorite_artists,
-  public.artist_news, public.artist_referrals, public.concerts
+  public.artist_news, public.artist_referrals, public.concerts, public.ticket_clicks
 to service_role;
 grant select on public.artist_stats to service_role;
 
@@ -985,7 +1053,9 @@ revoke execute on function
   public.create_trade(uuid, uuid, uuid),
   public.accept_trade(uuid, uuid),
   public.cancel_trade(uuid, uuid),
-  public.artist_ranking(uuid, uuid)
+  public.artist_ranking(uuid, uuid),
+  public.artist_link_results(uuid),
+  public.artist_concert_results(uuid)
 from public, anon, authenticated;
 grant execute on function
   public.packs_until_legendary(uuid),
@@ -1002,7 +1072,9 @@ grant execute on function
   public.create_trade(uuid, uuid, uuid),
   public.accept_trade(uuid, uuid),
   public.cancel_trade(uuid, uuid),
-  public.artist_ranking(uuid, uuid)
+  public.artist_ranking(uuid, uuid),
+  public.artist_link_results(uuid),
+  public.artist_concert_results(uuid)
 to service_role;
 
 commit;

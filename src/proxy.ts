@@ -5,11 +5,12 @@ import { getSupabaseConfig } from "@/lib/supabase/config";
 const GUEST_ONLY_PATHS = ["/login", "/signup"];
 const PUBLIC_PATHS = [...GUEST_ONLY_PATHS, "/auth/confirm"];
 
-/** Pages for visitors: artists' links, shared collections, and the pictures in link previews. */
+/** Pages for visitors: artists' links, shared collections, ticket links, and the pictures in link previews. */
 const isPublic = (pathname: string) =>
   PUBLIC_PATHS.includes(pathname) ||
   pathname.startsWith("/a/") ||
   pathname.startsWith("/f/") ||
+  pathname.startsWith("/bilet/") ||
   pathname.startsWith("/opengraph-image");
 
 /** Refreshes the Supabase session and keeps signed-out visitors out of the app. */

@@ -26,6 +26,14 @@ export function formatMoment(date: string) {
   return `${name}, ${format({ hour: "2-digit", minute: "2-digit" })}`;
 }
 
+/** "17 decembrie" */
+export const formatDay = (date: string) =>
+  new Intl.DateTimeFormat("ro-RO", {
+    timeZone: TIME_ZONE,
+    day: "numeric",
+    month: "long",
+  }).format(Date.parse(date));
+
 /** The moment of a local date and time such as "2026-12-18T20:00", or null. */
 export function parseRomanianTime(local: string) {
   if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(local)) return null;

@@ -10,6 +10,7 @@ import { NoDashboardAccess } from "@/components/no-dashboard-access";
 import { Skeleton } from "@/components/skeleton";
 import { PublishNews } from "@/components/publish-news";
 import { StartDrop } from "@/components/start-drop";
+import { TicketResults } from "@/components/ticket-results";
 import { getArtistDashboard } from "@/lib/artist-dashboard";
 import { DROP } from "@/lib/drops";
 import { count, points } from "@/lib/format";
@@ -103,6 +104,13 @@ async function Dashboard({
           </section>
         )}
       </div>
+
+      {dashboard.tickets && (
+        <section className={`${panelClass} mt-4`}>
+          <h2 className="text-2xl">De la link la concert</h2>
+          <TicketResults {...dashboard.tickets} />
+        </section>
+      )}
 
       {dashboard.concerts && (
         <section className={`${panelClass} mt-4`}>

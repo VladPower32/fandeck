@@ -28,7 +28,7 @@ $$;
 truncate
   public.trade_offers, public.reward_redemptions, public.user_cards, public.pack_openings,
   public.quest_completions, public.favorite_artists, public.artist_news,
-  public.artist_referrals, public.concerts, public.rewards, public.quests, public.packs,
+  public.artist_referrals, public.ticket_clicks, public.concerts, public.rewards, public.quests, public.packs,
   public.cards, public.artists;
 
 delete from auth.users where email like 'sim\_fan\_%@sim.fandeck.test';
@@ -245,6 +245,25 @@ cross join sim_fans f
 -- activity averages 0.8, so 1.25 keeps the attendance rates above. Depending on f
 -- also makes Postgres roll random() per fan rather than once per concert.
 where random() < concert.attendance * f.activity * 1.25;
+
+-- Ticket pages opened: by most fans who then came, by some who did not, and by now also
+-- for the next concerts. Nobody opens one in the future or after the concert.
+insert into public.ticket_clicks (user_id, concert_id, clicked_at)
+select
+  f.id, c.id,
+  least(c.starts_at, now()) - interval '1 hour' - random() * interval '5 days'
+from sim_fans f
+cross join public.concerts c
+left join public.quests q on q.artist_id = c.artist_id and q.type = 'concert_checkin'
+left join public.quest_completions qc
+  on qc.user_id = f.id and qc.quest_id = q.id
+  and qc.day = (c.starts_at at time zone 'Europe/Bucharest')::date
+left join public.favorite_artists fav on fav.user_id = f.id and fav.artist_id = c.artist_id
+where random() < case
+    when qc.id is not null then 0.8
+    when fav.user_id is not null then 0.25
+    else 0.03
+  end;
 
 update public.profiles p
 set

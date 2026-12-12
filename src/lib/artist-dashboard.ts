@@ -3,7 +3,7 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { getRanking } from "@/lib/community";
 import { getConcerts } from "@/lib/concerts";
 import { getArtists, unwrap } from "@/lib/data";
-import { dayInRomania } from "@/lib/day";
+import { dayInRomania, formatDay } from "@/lib/day";
 import { SOURCES, type Source } from "@/lib/invites";
 import type { NewsKind } from "@/lib/news";
 import { canViewDashboards } from "@/lib/session";
@@ -15,6 +15,45 @@ const TOP_FANS = 10;
 const NEWS_SHOWN = 3;
 
 export type DayActivity = { day: string; cards: number; checkins: number };
+
+export type SourceResult = {
+  source: Source;
+  fans: number;
+  to_tickets: number;
+  at_concert: number;
+};
+export type ConcertResult = {
+  id: string;
+  city: string;
+  date: string;
+  to_tickets: number;
+  /** Null before the day of the concert. */
+  checkins: number | null;
+};
+
+/** Where the link's fans went next, or null until supabase/upgrade.sql has run. */
+async function getTicketResults(artistId: string) {
+  const supabase = createAdminClient();
+  const args = { p_artist_id: artistId };
+  const [sources, concerts] = await Promise.all([
+    supabase.rpc("artist_link_results", args),
+    supabase.rpc("artist_concert_results", args),
+  ]);
+  if (sources.error || concerts.error) return null;
+
+  const today = dayInRomania();
+  return {
+    sources: sources.data as SourceResult[],
+    concerts: (
+      concerts.data as (Omit<ConcertResult, "date"> & { starts_at: string })[]
+    ).map(({ starts_at, checkins, ...concert }): ConcertResult => ({
+      ...concert,
+      date: formatDay(starts_at),
+      checkins:
+        dayInRomania(0, Date.parse(starts_at)) <= today ? checkins : null,
+    })),
+  };
+}
 
 /** All rows of a query, which Supabase only returns one page at a time. */
 async function readAll<T>(
@@ -172,6 +211,7 @@ export async function getArtistDashboard(artistId: string) {
     news: news.error ? null : news.data,
     concerts:
       (await getConcerts())?.filter((c) => c.artist_id === artistId) ?? null,
+    tickets: await getTicketResults(artistId),
     invite: invite.error ? null : { slug: invite.data.slug, fans: invited },
     activity: [...activity.values()],
   };
