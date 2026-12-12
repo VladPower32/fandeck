@@ -2,16 +2,20 @@ import { Suspense } from "react";
 import { logout } from "@/app/(auth)/actions";
 import { BottomNav } from "@/components/bottom-nav";
 import { Logo } from "@/components/logo";
+import { PointsPill } from "@/components/points-pill";
 import { getProfile } from "@/lib/data";
-import { points } from "@/lib/format";
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <>
-      <header className="mx-auto flex w-full max-w-lg items-center justify-between gap-3 px-page pt-[env(safe-area-inset-top)]">
+      <header
+        style={{ viewTransitionName: "app-header" }}
+        className="mx-auto flex w-full max-w-lg items-center justify-between gap-3 px-page pt-[env(safe-area-inset-top)]">
         <Logo />
         <div className="flex items-center gap-3 whitespace-nowrap">
-          <Suspense>
+          <Suspense
+            fallback={<div className="skeleton h-8 w-28 rounded-full" />}
+          >
             <Balance />
           </Suspense>
           <form action={logout}>
@@ -31,9 +35,5 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
 
 async function Balance() {
   const profile = await getProfile();
-  return (
-    <p className="glow-soft rounded-full border border-accent/30 bg-surface px-3.5 py-1.5 text-sm font-bold text-accent tabular-nums">
-      {points(profile.points)}
-    </p>
-  );
+  return <PointsPill points={profile.points} />;
 }

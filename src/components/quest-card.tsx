@@ -8,6 +8,7 @@ import {
   completeWatchQuest,
   type QuestReward,
 } from "@/app/(app)/actions";
+import { CheckMark } from "@/components/check-mark";
 import { QrScanner } from "@/components/qr-scanner";
 import { WatchQuest } from "@/components/watch-quest";
 import { days, points } from "@/lib/format";
@@ -34,7 +35,11 @@ async function shareApp() {
     return true;
   }
   try {
-    await navigator.share({ title: "FanDeck", text: "Vezi colecția mea!", url });
+    await navigator.share({
+      title: "FanDeck",
+      text: "Vezi colecția mea!",
+      url,
+    });
     return true;
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
@@ -80,17 +85,21 @@ export function QuestCard({ quest, artist, isDone }: QuestCardProps) {
           aria-hidden
           className="grid size-12 shrink-0 place-items-center rounded-inner bg-(--glow)/15 text-glow"
         >
-          <svg
-            viewBox="0 0 24 24"
-            className="size-6"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d={isCompleted ? "M5 12.5l5 5L19.5 7" : ICONS[quest.type]} />
-          </svg>
+          {isCompleted ? (
+            <CheckMark />
+          ) : (
+            <svg
+              viewBox="0 0 24 24"
+              className="size-6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d={ICONS[quest.type]} />
+            </svg>
+          )}
         </span>
         <div className="min-w-0 flex-1">
           <p className="float-right ml-3 text-sm font-bold text-accent">
@@ -99,7 +108,9 @@ export function QuestCard({ quest, artist, isDone }: QuestCardProps) {
           {artist && (
             <p className="text-sm font-semibold text-glow">{artist.name}</p>
           )}
-          <h3 className={`text-xl ${artist ? "clear-right pt-1" : ""}`}>{quest.title}</h3>
+          <h3 className={`text-xl ${artist ? "clear-right pt-1" : ""}`}>
+            {quest.title}
+          </h3>
         </div>
       </div>
 

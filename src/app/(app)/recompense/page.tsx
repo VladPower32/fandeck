@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { EmptyState } from "@/components/empty-state";
+import { PageTransition } from "@/components/page-transition";
+import { ProgressBar } from "@/components/progress-bar";
 import { QrCode } from "@/components/qr-code";
 import { RewardClaim } from "@/components/reward-claim";
-import { Skeleton } from "@/components/skeleton";
+import { ListSkeleton } from "@/components/skeleton";
 import { getRewards } from "@/lib/data";
 import { count } from "@/lib/format";
 import { glow } from "@/lib/glow";
@@ -18,25 +21,36 @@ const KIND_LABELS: Record<RewardKind, string> = {
 
 export default function RewardsPage() {
   return (
-    <>
+    <PageTransition>
       <h1 className="text-5xl">Recompense</h1>
-      <Suspense fallback={<Skeleton blocks={3} className="mt-4 h-44" />}>
+      <Suspense fallback={<ListSkeleton blocks={3} className="h-52" />}>
         <Rewards />
       </Suspense>
-    </>
+    </PageTransition>
   );
 }
 
 async function Rewards() {
   const rewards = await getRewards();
+  if (rewards.length === 0) {
+    return (
+      <div className="mt-6">
+        <EmptyState
+          title="Nicio recompensă acum"
+          text="Continuă să strângi carduri. Apar altele în curând."
+        />
+      </div>
+    );
+  }
   const unlockedCount = rewards.filter((reward) => reward.isUnlocked).length;
 
   return (
     <>
-      <p className="mt-3 text-muted">
+      <p className="mt-3 mb-3 text-muted">
         Ai deblocat {unlockedCount} din{" "}
         {count(rewards.length, "recompensă", "recompense")}
       </p>
+      <ProgressBar value={unlockedCount} max={rewards.length} />
       <ul className="mt-6 flex flex-col gap-4">
         {rewards.map((reward, i) => (
           <li
@@ -51,7 +65,9 @@ async function Rewards() {
               animationDelay: `${i * 80}ms`,
             }}
           >
-            <div className="flex items-start justify-between gap-3">
+            <div
+              className={`flex items-start justify-between gap-3 ${reward.isUnlocked ? "" : "opacity-45 grayscale"}`}
+            >
               <div>
                 <p className="text-sm text-muted">
                   <span className="font-semibold text-glow">
@@ -59,9 +75,7 @@ async function Rewards() {
                   </span>{" "}
                   · {KIND_LABELS[reward.kind]}
                 </p>
-                <h2 className="mt-1 text-2xl">
-                  {reward.title}
-                </h2>
+                <h2 className="mt-1 text-2xl">{reward.title}</h2>
               </div>
               <span
                 className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${
@@ -80,13 +94,22 @@ async function Rewards() {
 
             {!reward.code && (
               <>
+                {!reward.isUnlocked && (
+                  <p className="flex items-center gap-2 font-semibold">
+                    <LockIcon />
+                    Ca să o deblochezi:
+                  </p>
+                )}
                 <ul className="flex flex-col gap-1 text-sm">
                   {reward.conditions.map(({ text, isMet }) => (
                     <li key={text} className="flex gap-2">
-                      <span aria-hidden className={isMet ? "text-glow" : "text-muted"}>
+                      <span
+                        aria-hidden
+                        className={isMet ? "text-glow" : "text-muted"}
+                      >
                         {isMet ? "✓" : "○"}
                       </span>
-                      <span className={isMet ? "" : "text-muted"}>
+                      <span>
                         {text}
                         <span className="sr-only">
                           {isMet ? " (îndeplinit)" : " (neîndeplinit)"}
@@ -95,36 +118,56 @@ async function Rewards() {
                     </li>
                   ))}
                 </ul>
-                <p className="text-sm text-muted tabular-nums">
-                  Stoc: {reward.stock}
-                </p>
+                {reward.isUnlocked && (
+                  <p className="text-sm text-muted tabular-nums">
+                    Stoc: {reward.stock}
+                  </p>
+                )}
               </>
             )}
 
-            <RewardClaim
-              rewardId={reward.id}
-              isUnlocked={reward.isUnlocked}
-              isSoldOut={reward.stock === 0}
-              ticket={
-                reward.code ? (
-                  <div className="flex flex-col items-center gap-3 rounded-card border border-dashed border-(--glow)/50 bg-background/70 p-card text-center">
-                    <QrCode
-                      code={reward.code}
-                      className="glow-strong w-full max-w-60 rounded-inner"
-                    />
-                    <p className="font-mono text-xl font-bold text-glow">
-                      {reward.code}
-                    </p>
-                    <p className="text-sm text-muted">
-                      Arată codul la stand ca să primești recompensa.
-                    </p>
-                  </div>
-                ) : null
-              }
-            />
+            {reward.isUnlocked && (
+              <RewardClaim
+                rewardId={reward.id}
+                isSoldOut={reward.stock === 0}
+                ticket={
+                  reward.code ? (
+                    <div className="flex flex-col items-center gap-3 rounded-card border border-dashed border-(--glow)/50 bg-background/70 p-card text-center">
+                      <QrCode
+                        code={reward.code}
+                        className="glow-strong w-full max-w-60 rounded-inner"
+                      />
+                      <p className="font-mono text-xl font-bold text-glow">
+                        {reward.code}
+                      </p>
+                      <p className="text-sm text-muted">
+                        Arată codul la stand ca să primești recompensa.
+                      </p>
+                    </div>
+                  ) : null
+                }
+              />
+            )}
           </li>
         ))}
       </ul>
     </>
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      className="size-5 shrink-0 text-muted"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4M12 15v2" />
+    </svg>
   );
 }

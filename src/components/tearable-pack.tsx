@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import { useRef, useState, type PointerEvent } from "react";
 import { PackArt } from "@/components/pack-art";
+import { glow } from "@/lib/glow";
 import {
   DEFAULT_TEAR,
   canTear,
@@ -15,16 +16,30 @@ import {
 type TearablePackProps = {
   name: string;
   color: string;
+  /** Colour of the light inside; undefined while the server is still opening the pack. */
+  burstColor: string | undefined;
   /** Called once the two pieces are out of the way. */
   onTorn: () => void;
 };
 
-/** A sealed pack that rips along whatever line the fan draws across it. */
-export function TearablePack({ name, color, onTorn }: TearablePackProps) {
+const TREMBLE = {
+  rotate: [0, -2, 2.5, -3, 3, -3, 2.5, -2, 0],
+  x: [0, -3, 4, -5, 5, -5, 4, -3, 0],
+};
+const SPARKS = 24;
+
+/** A sealed pack that trembles, then rips along whatever line the fan draws across it. */
+export function TearablePack({
+  name,
+  color,
+  burstColor,
+  onTorn,
+}: TearablePackProps) {
   const packRef = useRef<HTMLDivElement>(null);
   const strokeRef = useRef<Point[] | null>(null);
   const [stroke, setStroke] = useState<Point[]>([]);
   const [pieces, setPieces] = useState<ReturnType<typeof tear>>();
+  const [hasTrembled, setHasTrembled] = useState(false);
   const [isTooShort, setIsTooShort] = useState(false);
 
   function addPoint(event: PointerEvent) {
@@ -60,6 +75,9 @@ export function TearablePack({ name, color, onTorn }: TearablePackProps) {
     setStroke([]);
   }
 
+  // A quick tear waits for the trembling to end and for the cards to arrive.
+  const isBursting = pieces && hasTrembled && burstColor;
+  const isWaiting = pieces && hasTrembled && !burstColor;
   const art = <PackArt name={name} color={color} />;
 
   return (
@@ -72,18 +90,10 @@ export function TearablePack({ name, color, onTorn }: TearablePackProps) {
         onPointerUp={finish}
         onPointerCancel={cancel}
       >
-        <div
-          ref={packRef}
-          className="relative mx-auto w-[min(15rem,36dvh)]"
-        >
-          {pieces ? (
+        <div ref={packRef} className="relative mx-auto w-[min(15rem,36dvh)]">
+          {isBursting ? (
             <>
-              <motion.div
-                className="absolute inset-0 -z-10 rounded-full bg-[color-mix(in_oklab,var(--glow)_50%,white)] blur-3xl"
-                initial={{ opacity: 0, scale: 0.5 }}
-                animate={{ opacity: [0, 0.8, 0], scale: 1.3 }}
-                transition={{ duration: 1.1 }}
-              />
+              <LightBurst color={burstColor} />
               {pieces.clipPaths.map((clipPath, i) => {
                 const side = i === 0 ? 1 : -1;
                 return (
@@ -105,8 +115,21 @@ export function TearablePack({ name, color, onTorn }: TearablePackProps) {
               })}
             </>
           ) : (
-            <>
-              <div className="glow-strong rounded-[6%]">{art}</div>
+            <motion.div
+              initial={{ scale: 0.3, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ type: "spring", stiffness: 260, damping: 18 }}
+            >
+              <motion.div
+                // Starts over only after the first trembling, which must run to its end.
+                key={isWaiting ? "waiting" : "arriving"}
+                className="glow-strong rounded-[6%]"
+                animate={TREMBLE}
+                transition={{ duration: 1, repeat: isWaiting ? Infinity : 0 }}
+                onAnimationComplete={() => setHasTrembled(true)}
+              >
+                {art}
+              </motion.div>
               {stroke.length > 0 ? (
                 <svg
                   aria-hidden
@@ -126,26 +149,29 @@ export function TearablePack({ name, color, onTorn }: TearablePackProps) {
                 </svg>
               ) : (
                 // Shows the gesture
-                <motion.div
-                  aria-hidden
-                  className="pointer-events-none absolute inset-x-[8%] top-[16%]"
-                  animate={{ x: ["0%", "90%"], opacity: [0, 1, 1, 0] }}
-                  transition={{
-                    duration: 1.6,
-                    repeat: Infinity,
-                    repeatDelay: 0.7,
-                  }}
-                >
-                  <span className="block size-5 rounded-full bg-white shadow-[0_0_18px_6px_white]" />
-                </motion.div>
+                hasTrembled &&
+                !pieces && (
+                  <motion.div
+                    aria-hidden
+                    className="pointer-events-none absolute inset-x-[8%] top-[16%]"
+                    animate={{ x: ["0%", "90%"], opacity: [0, 1, 1, 0] }}
+                    transition={{
+                      duration: 1.6,
+                      repeat: Infinity,
+                      repeatDelay: 0.7,
+                    }}
+                  >
+                    <span className="block size-5 rounded-full bg-white shadow-[0_0_18px_6px_white]" />
+                  </motion.div>
+                )
               )}
-            </>
+            </motion.div>
           )}
         </div>
       </div>
 
       <p role="status" className="min-h-12 text-center">
-        {!pieces && (
+        {hasTrembled && !pieces && (
           <>
             <span className="font-semibold">
               {isTooShort
@@ -166,5 +192,41 @@ export function TearablePack({ name, color, onTorn }: TearablePackProps) {
         Rupe-l pentru mine
       </button>
     </>
+  );
+}
+
+/** An explosion of light from the torn pack, in the colour of its rarest card. */
+function LightBurst({ color }: { color: string }) {
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-0 -z-10 grid place-items-center"
+      style={glow(color)}
+    >
+      <motion.div
+        className="col-start-1 row-start-1 size-80 rounded-full bg-[radial-gradient(closest-side,white,var(--glow)_35%,transparent)]"
+        initial={{ scale: 0.2, opacity: 0 }}
+        animate={{ scale: 3.5, opacity: [0, 1, 0.9, 0] }}
+        transition={{ duration: 1, ease: "easeOut" }}
+      />
+      {Array.from({ length: SPARKS }, (_, i) => {
+        const angle = (i / SPARKS) * 2 * Math.PI;
+        const reach = 170 + ((i * 7) % 10) * 14;
+        return (
+          <motion.span
+            key={i}
+            className="col-start-1 row-start-1 size-2.5 rounded-full bg-(--glow) shadow-[0_0_14px_4px_var(--glow)]"
+            initial={{ x: 0, y: 0, opacity: 1 }}
+            animate={{
+              x: Math.round(Math.cos(angle) * reach),
+              y: Math.round(Math.sin(angle) * reach),
+              scale: 0.3,
+              opacity: 0,
+            }}
+            transition={{ duration: 0.95, ease: "easeOut" }}
+          />
+        );
+      })}
+    </div>
   );
 }

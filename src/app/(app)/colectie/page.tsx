@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { EmptyState } from "@/components/empty-state";
 import { GameCard, MissingCard } from "@/components/game-card";
-import { Skeleton } from "@/components/skeleton";
+import { PageTransition } from "@/components/page-transition";
+import { ProgressBar } from "@/components/progress-bar";
+import { CollectionSkeleton } from "@/components/skeleton";
 import { getCollection } from "@/lib/data";
 import { count } from "@/lib/format";
 import { glow } from "@/lib/glow";
@@ -10,12 +13,12 @@ export const metadata: Metadata = { title: "Colecție" };
 
 export default function CollectionPage() {
   return (
-    <>
+    <PageTransition>
       <h1 className="text-5xl">Colecție</h1>
-      <Suspense fallback={<Skeleton blocks={2} className="mt-4 h-72" />}>
+      <Suspense fallback={<CollectionSkeleton />}>
         <Collection />
       </Suspense>
-    </>
+    </PageTransition>
   );
 }
 
@@ -26,9 +29,19 @@ async function Collection() {
 
   return (
     <>
-      <p className="mt-3 text-muted">
+      <p className="mt-3 mb-3 text-muted">
         Ai {ownedCount} din {count(cards.length, "card", "carduri")}
       </p>
+      <ProgressBar value={ownedCount} max={cards.length} />
+      {ownedCount === 0 && (
+        <div className="mt-6">
+          <EmptyState
+            title="Niciun card încă"
+            text="Deschide primul pachet și începe colecția."
+            link={{ href: "/", label: "Vezi pachetele", direction: "nav-back" }}
+          />
+        </div>
+      )}
       {groups.map(({ artist, cards }) => (
         <section
           key={artist.id}

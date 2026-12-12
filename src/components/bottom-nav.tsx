@@ -21,6 +21,7 @@ const ITEMS = [
 
 export function BottomNav() {
   const pathname = usePathname();
+  const activeIndex = ITEMS.findIndex(({ href }) => href === pathname);
 
   return (
     <motion.nav
@@ -28,13 +29,18 @@ export function BottomNav() {
       aria-label="Meniu principal"
       className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
     >
-      <ul className="mx-auto grid max-w-lg grid-cols-4 rounded-card border border-white/10 bg-surface/60 backdrop-blur-xl backdrop-saturate-150">
-        {ITEMS.map(({ href, label, icon }) => {
+      {/* The transition name must sit on the blurred element: on a parent it stops the blur. */}
+      <ul
+        style={{ viewTransitionName: "app-menu" }}
+        className="mx-auto grid max-w-lg grid-cols-4 rounded-card border border-white/10 bg-surface/60 backdrop-blur-xl backdrop-saturate-150"
+      >
+        {ITEMS.map(({ href, label, icon }, i) => {
           const isActive = pathname === href;
           return (
             <li key={href}>
               <Link
                 href={href}
+                transitionTypes={[i < activeIndex ? "nav-back" : "nav-forward"]}
                 aria-current={isActive ? "page" : undefined}
                 className={`relative flex h-17 flex-col items-center gap-1 rounded-card pt-2.5 text-[0.6875rem] font-medium transition-colors ${
                   isActive ? "text-foreground" : "text-muted"

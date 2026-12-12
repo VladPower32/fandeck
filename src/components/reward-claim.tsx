@@ -12,7 +12,6 @@ import { redeemReward } from "@/app/(app)/actions";
 
 type RewardClaimProps = {
   rewardId: string;
-  isUnlocked: boolean;
   isSoldOut: boolean;
   /** The server-rendered code, once the reward has been redeemed. */
   ticket: ReactNode;
@@ -20,7 +19,6 @@ type RewardClaimProps = {
 
 export function RewardClaim({
   rewardId,
-  isUnlocked,
   isSoldOut,
   ticket,
 }: RewardClaimProps) {
@@ -53,7 +51,6 @@ export function RewardClaim({
   let label = "Revendică";
   if (isPending) label = "Se revendică…";
   else if (isSoldOut) label = "Epuizat";
-  else if (!isUnlocked) label = "Blocat";
 
   return (
     <div ref={ticketRef} role="status">
@@ -69,7 +66,7 @@ export function RewardClaim({
         <button
           type="button"
           onClick={claim}
-          disabled={isPending || isSoldOut || !isUnlocked}
+          disabled={isPending || isSoldOut}
           className="btn btn-primary w-full"
         >
           {label}

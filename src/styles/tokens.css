@@ -19,6 +19,7 @@
 
   /* The app's own light, for everything that does not belong to an artist */
   --color-accent: #ffc53d;
+  --color-flame: #ff7a1a;
   --color-pack: #7c5cff; /* packs that are not tied to an artist */
 
   /* Rarity */

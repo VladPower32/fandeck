@@ -1,69 +1,81 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { CheckMark } from "@/components/check-mark";
 import { DemoPoints } from "@/components/demo-points";
+import { EmptyState } from "@/components/empty-state";
+import { Flame } from "@/components/flame";
 import { PackArt } from "@/components/pack-art";
 import { PackOpener } from "@/components/pack-opener";
-import { Skeleton } from "@/components/skeleton";
-import { getArtists, getPacks, getProfile } from "@/lib/data";
+import { PageTransition } from "@/components/page-transition";
+import { ProgressBar } from "@/components/progress-bar";
+import { HomeSkeleton } from "@/components/skeleton";
+import { getArtists, getPacks, getProfile, getQuests } from "@/lib/data";
 import { count, days, points } from "@/lib/format";
 import { glow } from "@/lib/glow";
 import { isDemoAccount } from "@/lib/session";
+import type { Pack } from "@/lib/types";
 
 const DEFAULT_PACK_COLOR = "var(--color-pack)"; // packs that are not tied to an artist
+const QUESTS_SHOWN = 5;
 
 export const metadata: Metadata = { title: "Home" };
 
+type Profile = Awaited<ReturnType<typeof getProfile>>;
+type Quests = Awaited<ReturnType<typeof getQuests>>;
+
+const isExpired = (pack: Pack) =>
+  pack.ends_at !== null && new Date(pack.ends_at) <= new Date();
+
 export default function HomePage() {
   return (
-    <>
-      <h1 className="sr-only">Home</h1>
-      <Suspense fallback={<Skeleton blocks={3} className="h-44" />}>
+    <PageTransition>
+      <Suspense fallback={<HomeSkeleton />}>
         <HomeContent />
       </Suspense>
-    </>
+    </PageTransition>
   );
 }
 
 async function HomeContent() {
-  const [profile, packs, artists, isDemo] = await Promise.all([
+  const [profile, packs, artists, quests, isDemo] = await Promise.all([
     getProfile(),
     getPacks(),
     getArtists(),
+    getQuests(),
     isDemoAccount(),
   ]);
 
   return (
-    <div className="flex flex-col gap-section">
-      <section className="motion-safe:animate-rise">
-        <p className="text-muted">Salut, {profile.username}</p>
-        <p className="mt-3 font-display leading-[0.9] font-extrabold tracking-tighter">
-          <span className="block text-3xl text-accent">Streak</span>
-          <span className="block text-7xl">{days(profile.streakDays)}</span>
-        </p>
-        {profile.isActiveToday ? (
-          <p className="mt-4 text-muted">Ai fost activ azi.</p>
-        ) : (
-          <Link
-            href="/quests"
-            className="btn btn-primary mt-6"
-          >
-            Fă un quest azi ca să ajungi la {days(profile.streakDays + 1)}
-          </Link>
-        )}
-      </section>
+    <>
+      <h1 className="text-4xl wrap-anywhere">Salut, {profile.username}</h1>
 
-      <section className="flex flex-col gap-4">
+      <div className="mt-6 flex flex-col gap-4">
+        <StreakCard profile={profile} />
+        <NextPack
+          balance={profile.points}
+          packs={packs.filter((pack) => pack.remaining > 0 && !isExpired(pack))}
+        />
+        <TodaysQuests quests={quests} />
+      </div>
+
+      <section id="pachete" className="mt-section flex flex-col gap-4">
         <h2 className="text-3xl">Magazin de pachete</h2>
-        {packs.map((pack, i) => {
+        {packs.length === 0 && (
+          <EmptyState
+            title="Niciun pachet acum"
+            text="Strânge puncte până apare următorul."
+          />
+        )}
+        {packs.map((pack) => {
           const color =
             artists.find((artist) => artist.id === pack.artist_id)?.color ??
             DEFAULT_PACK_COLOR;
           return (
             <article
               key={pack.id}
-              className="panel glow-soft flex items-center gap-5 p-card motion-safe:animate-rise"
-              style={{ ...glow(color), animationDelay: `${(i + 1) * 80}ms` }}
+              className="panel glow-soft flex items-center gap-5 p-card"
+              style={glow(color)}
             >
               <div className="glow-strong w-28 shrink-0 -rotate-3 rounded-[7px]">
                 <PackArt name={pack.name} color={color} />
@@ -77,28 +89,19 @@ async function HomeContent() {
                   {points(pack.cost_points)}
                 </p>
                 <div>
-                  <p className="text-sm text-muted tabular-nums">
+                  <p className="mb-1.5 text-sm text-muted tabular-nums">
                     Mai sunt {pack.remaining}/{pack.total_supply}
                   </p>
-                  <div
-                    aria-hidden
-                    className="mt-1.5 h-1.5 rounded-full bg-surface-raised"
-                  >
-                    <div
-                      className="glow-strong h-full rounded-full bg-(--glow)"
-                      style={{
-                        width: `${(pack.remaining / pack.total_supply) * 100}%`,
-                      }}
-                    />
-                  </div>
+                  <ProgressBar
+                    value={pack.remaining}
+                    max={pack.total_supply}
+                    className="h-1.5"
+                  />
                 </div>
                 <PackOpener
                   pack={pack}
                   color={color}
-                  isExpired={
-                    pack.ends_at !== null &&
-                    new Date(pack.ends_at) <= new Date()
-                  }
+                  isExpired={isExpired(pack)}
                   balance={profile.points}
                 />
               </div>
@@ -107,7 +110,138 @@ async function HomeContent() {
         })}
       </section>
 
-      {isDemo && <DemoPoints />}
-    </div>
+      {isDemo && (
+        <div className="mt-section">
+          <DemoPoints />
+        </div>
+      )}
+    </>
+  );
+}
+
+function StreakCard({ profile }: { profile: Profile }) {
+  const { streakDays, isActiveToday } = profile;
+  const isLit = streakDays > 0;
+  const [number, ...unit] = days(streakDays).split(" ");
+
+  let message = `Fă un quest azi ca să ajungi la ${days(streakDays + 1)}.`;
+  if (isActiveToday) message = "Ai fost activ azi. Streak-ul e în siguranță.";
+  else if (!isLit) message = "Fă un quest azi ca să aprinzi flacăra.";
+
+  return (
+    <section
+      aria-label="Streak"
+      className="panel glow-soft flex items-center gap-5 p-6 motion-safe:animate-rise"
+      style={glow(isLit ? "var(--color-flame)" : "var(--color-border)")}
+    >
+      <Flame isLit={isLit} className="w-24 shrink-0" />
+      <div className="min-w-0">
+        <p className="font-display leading-none font-extrabold tracking-tighter">
+          <span className="text-8xl">{number}</span>{" "}
+          <span className="ml-1 text-3xl text-glow">{unit.join(" ")}</span>
+        </p>
+        <p className="mt-3 text-sm text-muted">{message}</p>
+      </div>
+    </section>
+  );
+}
+
+/** Progress towards the cheapest pack the fan cannot afford yet. */
+function NextPack({ balance, packs }: { balance: number; packs: Pack[] }) {
+  if (packs.length === 0) return null;
+  const next = packs.find((pack) => pack.cost_points > balance); // sorted by cost
+  const affordable = packs.filter((pack) => pack.cost_points <= balance).length;
+
+  return (
+    <section
+      aria-label="Următorul pachet"
+      className="panel p-card motion-safe:animate-rise [animation-delay:80ms]"
+    >
+      <p className="font-semibold text-balance">
+        {next ? (
+          <>
+            Mai ai{" "}
+            <span className="text-accent">
+              {points(next.cost_points - balance)}
+            </span>{" "}
+            până la următorul pachet
+          </>
+        ) : (
+          "Ai destule puncte pentru orice pachet"
+        )}
+      </p>
+      <div className="mt-3">
+        <ProgressBar value={balance} max={next?.cost_points ?? balance} />
+      </div>
+      <div className="mt-2 flex justify-between gap-3 text-sm text-muted">
+        <span>{next?.name}</span>
+        {affordable > 0 && (
+          <a href="#pachete" className="shrink-0 font-semibold text-accent">
+            Deschide unul acum
+          </a>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** A short list: at least two finished quests, when there are any, then open ones. */
+function TodaysQuests({ quests }: { quests: Quests }) {
+  if (quests.length === 0) {
+    return (
+      <EmptyState title="Niciun quest azi" text="Revino mâine pentru altele." />
+    );
+  }
+
+  const done = quests.filter((q) => q.isDone);
+  const open = quests.filter((q) => !q.isDone);
+  const shown = [
+    ...done.slice(0, Math.max(2, QUESTS_SHOWN - open.length)),
+    ...open,
+  ].slice(0, QUESTS_SHOWN);
+
+  return (
+    <section className="panel p-card motion-safe:animate-rise [animation-delay:160ms]">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-2xl">Quest-urile de azi</h2>
+        <p className="text-sm text-muted tabular-nums">
+          {done.length}/{quests.length}
+        </p>
+      </div>
+      <ul className="mt-3 divide-y divide-border">
+        {shown.map(({ quest, artist, isDone }, i) => (
+          <li
+            key={quest.id}
+            className="flex items-center gap-3 py-3"
+            style={artist ? glow(artist.color) : undefined}
+          >
+            {isDone ? (
+              <CheckMark delayMs={350 + i * 120} />
+            ) : (
+              <span
+                aria-hidden
+                className="size-6 shrink-0 rounded-full border-2 border-(--glow)/50"
+              />
+            )}
+            <span
+              className={`min-w-0 flex-1 leading-snug ${isDone ? "text-muted line-through" : "font-medium"}`}
+            >
+              {quest.title}
+              {isDone && <span className="sr-only"> (terminat)</span>}
+            </span>
+            <span className="shrink-0 text-sm font-bold text-accent">
+              +{quest.points}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <Link
+        href="/quests"
+        transitionTypes={["nav-forward"]}
+        className={`btn mt-3 ${open.length > 0 ? "btn-primary" : "btn-secondary"}`}
+      >
+        {open.length > 0 ? "Fă un quest" : "Vezi toate quest-urile"}
+      </Link>
+    </section>
   );
 }
