@@ -1,0 +1,511 @@
+-- FanDeck database schema. Run once in the Supabase SQL Editor, before seed.sql.
+--
+-- Browsers may only read. Points, cards and rewards change exclusively through
+-- open_pack, complete_quest and redeem_reward, which only service_role can call.
+-- The server must take p_user_id from the verified session, never from the request.
+
+begin;
+
+-- ---------------------------------------------------------------------------
+-- Types
+-- ---------------------------------------------------------------------------
+
+-- Declared from lowest to highest, so rarities can be compared with >=.
+create type public.card_rarity as enum ('common', 'rare', 'epic', 'legendary');
+create type public.quest_type as enum ('youtube_watch', 'concert_checkin', 'daily_login', 'share');
+create type public.reward_kind as enum ('merch', 'ticket', 'meet_greet');
+
+-- ---------------------------------------------------------------------------
+-- Tables
+-- ---------------------------------------------------------------------------
+
+create table public.profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  username text not null unique check (char_length(username) between 3 and 30),
+  points int not null default 0 check (points >= 0),
+  streak_days int not null default 0 check (streak_days >= 0),
+  last_active_date date,
+  -- Demo flag: when set, every pack this fan opens includes a card of this rarity.
+  demo_force_rarity public.card_rarity,
+  created_at timestamptz not null default now()
+);
+
+create table public.artists (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique,
+  genre text not null,
+  image_url text,
+  color text not null check (color ~ '^#[0-9A-Fa-f]{6}$')
+);
+
+create table public.cards (
+  id uuid primary key default gen_random_uuid(),
+  artist_id uuid not null references public.artists (id),
+  title text not null,
+  rarity public.card_rarity not null,
+  image_url text,
+  max_supply int check (max_supply > 0), -- null = unlimited
+  minted int not null default 0 check (minted >= 0),
+  check (minted <= max_supply)
+);
+
+create table public.packs (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  artist_id uuid references public.artists (id), -- null = cards from every artist
+  cost_points int not null check (cost_points >= 0),
+  cards_per_pack int not null default 3 check (cards_per_pack > 0),
+  total_supply int not null check (total_supply > 0),
+  remaining int not null check (remaining >= 0),
+  ends_at timestamptz, -- null = no deadline
+  check (remaining <= total_supply)
+);
+
+create table public.pack_openings (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  pack_id uuid not null references public.packs (id),
+  points_spent int not null check (points_spent >= 0),
+  opened_at timestamptz not null default now()
+);
+
+create table public.user_cards (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  card_id uuid not null references public.cards (id),
+  serial int not null check (serial > 0),
+  pack_opening_id uuid references public.pack_openings (id) on delete cascade,
+  obtained_at timestamptz not null default now(),
+  unique (card_id, serial)
+);
+
+create table public.quests (
+  id uuid primary key default gen_random_uuid(),
+  artist_id uuid references public.artists (id), -- null = app-wide, e.g. daily_login
+  type public.quest_type not null,
+  title text not null,
+  points int not null check (points > 0),
+  youtube_video_id text,
+  min_seconds int check (min_seconds > 0),
+  checkin_code text, -- secret: hidden from browsers by the column grants below
+  active boolean not null default true,
+  check (type <> 'youtube_watch' or (youtube_video_id is not null and min_seconds is not null)),
+  check (type <> 'concert_checkin' or checkin_code is not null)
+);
+
+create table public.quest_completions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  quest_id uuid not null references public.quests (id),
+  day date not null,
+  seconds_watched int check (seconds_watched >= 0),
+  completed_at timestamptz not null default now(),
+  unique (user_id, quest_id, day)
+);
+
+create table public.rewards (
+  id uuid primary key default gen_random_uuid(),
+  artist_id uuid not null references public.artists (id),
+  title text not null,
+  kind public.reward_kind not null,
+  requires_card_id uuid references public.cards (id),
+  requires_rarity public.card_rarity,
+  cost_points int check (cost_points > 0),
+  stock int not null check (stock >= 0),
+  -- A reward without any condition would be free for everyone.
+  check (num_nonnulls(requires_card_id, requires_rarity, cost_points) > 0)
+);
+
+create table public.reward_redemptions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  reward_id uuid not null references public.rewards (id),
+  code text not null unique,
+  redeemed_at timestamptz not null default now(),
+  -- Cards are not consumed, so without this one card could drain the stock.
+  unique (user_id, reward_id)
+);
+
+create index on public.cards (artist_id);
+create index on public.pack_openings (user_id);
+create index on public.user_cards (user_id);
+create index on public.quests (artist_id);
+create index on public.quest_completions (quest_id);
+create index on public.rewards (artist_id);
+
+-- ---------------------------------------------------------------------------
+-- A profile for every user
+-- ---------------------------------------------------------------------------
+
+create function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.profiles (id, username)
+  values (new.id, 'fan_' || left(replace(new.id::text, '-', ''), 12));
+  return new;
+end;
+$$;
+
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- Accounts created before this file was run.
+insert into public.profiles (id, username)
+select id, 'fan_' || left(replace(id::text, '-', ''), 12)
+from auth.users;
+
+-- ---------------------------------------------------------------------------
+-- Game functions
+--
+-- Each call is one transaction: any raised error undoes everything it did.
+-- The error message is a stable code that the app can translate.
+-- Every function locks the fan's profile first, so a fan's calls run one by one.
+-- ---------------------------------------------------------------------------
+
+-- Errors: profile_not_found, pack_not_found, pack_expired, pack_sold_out,
+--         not_enough_points, no_cards_available
+create function public.open_pack(p_user_id uuid, p_pack_id uuid)
+returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_profile public.profiles;
+  v_pack public.packs;
+  v_card public.cards;
+  v_card_id uuid;
+  v_opening_id uuid;
+  v_user_card_id uuid;
+  v_cards jsonb := '[]';
+begin
+  select * into v_profile from public.profiles where id = p_user_id for no key update;
+  if not found then raise exception 'profile_not_found'; end if;
+
+  select * into v_pack from public.packs where id = p_pack_id for no key update;
+  if not found then raise exception 'pack_not_found'; end if;
+  if v_pack.ends_at <= now() then raise exception 'pack_expired'; end if;
+  if v_pack.remaining = 0 then raise exception 'pack_sold_out'; end if;
+  if v_profile.points < v_pack.cost_points then raise exception 'not_enough_points'; end if;
+
+  update public.packs set remaining = remaining - 1 where id = p_pack_id;
+  update public.profiles set points = points - v_pack.cost_points where id = p_user_id;
+
+  insert into public.pack_openings (user_id, pack_id, points_spent)
+  values (p_user_id, p_pack_id, v_pack.cost_points)
+  returning id into v_opening_id;
+
+  -- Lock every card that could drop, in a fixed order. This keeps serials and
+  -- supply exact and prevents deadlocks between simultaneous openings.
+  perform 1
+  from public.cards
+  where v_pack.artist_id is null or artist_id = v_pack.artist_id
+  order by id
+  for no key update;
+
+  for i in 1..v_pack.cards_per_pack loop
+    -- Draw a rarity by weight among those still in stock, then a card within it.
+    -- The last card honours demo_force_rarity, if that rarity is still in stock.
+    with available as (
+      select c.id, c.rarity
+      from public.cards c
+      where (v_pack.artist_id is null or c.artist_id = v_pack.artist_id)
+        and (c.max_supply is null or c.minted < c.max_supply)
+    ),
+    drawn as (
+      select r.rarity
+      from (select distinct rarity from available) r
+      order by
+        (i = v_pack.cards_per_pack and r.rarity = v_profile.demo_force_rarity) is true desc,
+        -ln(1 - random()) / case r.rarity
+          when 'common' then 70
+          when 'rare' then 20
+          when 'epic' then 8
+          when 'legendary' then 2
+        end
+      limit 1
+    )
+    select a.id into v_card_id
+    from available a
+    join drawn d on d.rarity = a.rarity
+    order by random()
+    limit 1;
+
+    if v_card_id is null then raise exception 'no_cards_available'; end if;
+
+    update public.cards set minted = minted + 1 where id = v_card_id returning * into v_card;
+
+    insert into public.user_cards (user_id, card_id, serial, pack_opening_id)
+    values (p_user_id, v_card.id, v_card.minted, v_opening_id)
+    returning id into v_user_card_id;
+
+    v_cards := v_cards || jsonb_build_object(
+      'user_card_id', v_user_card_id,
+      'card_id', v_card.id,
+      'artist_id', v_card.artist_id,
+      'title', v_card.title,
+      'rarity', v_card.rarity,
+      'image_url', v_card.image_url,
+      'serial', v_card.minted,
+      'max_supply', v_card.max_supply
+    );
+  end loop;
+
+  return jsonb_build_object(
+    'pack_opening_id', v_opening_id,
+    'points', v_profile.points - v_pack.cost_points,
+    'remaining', v_pack.remaining - 1,
+    'cards', v_cards
+  );
+end;
+$$;
+
+-- Errors: profile_not_found, quest_not_found, quest_inactive, not_watched_enough,
+--         invalid_checkin_code, already_completed
+create function public.complete_quest(
+  p_user_id uuid,
+  p_quest_id uuid,
+  p_seconds_watched int default null,
+  p_checkin_code text default null
+)
+returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_profile public.profiles;
+  v_quest public.quests;
+  v_today date := (now() at time zone 'Europe/Bucharest')::date;
+begin
+  select * into v_profile from public.profiles where id = p_user_id for no key update;
+  if not found then raise exception 'profile_not_found'; end if;
+
+  select * into v_quest from public.quests where id = p_quest_id;
+  if not found then raise exception 'quest_not_found'; end if;
+  if not v_quest.active then raise exception 'quest_inactive'; end if;
+
+  if v_quest.type = 'youtube_watch'
+    and coalesce(p_seconds_watched, 0) < v_quest.min_seconds then
+    raise exception 'not_watched_enough';
+  end if;
+
+  if v_quest.type = 'concert_checkin'
+    and upper(trim(coalesce(p_checkin_code, ''))) <> upper(trim(v_quest.checkin_code)) then
+    raise exception 'invalid_checkin_code';
+  end if;
+
+  insert into public.quest_completions (user_id, quest_id, day, seconds_watched)
+  values (
+    p_user_id,
+    p_quest_id,
+    v_today,
+    case when v_quest.type = 'youtube_watch' then p_seconds_watched end
+  )
+  on conflict (user_id, quest_id, day) do nothing;
+  if not found then raise exception 'already_completed'; end if;
+
+  -- The first quest of the day extends the streak, or restarts it after a gap.
+  update public.profiles
+  set
+    points = points + v_quest.points,
+    streak_days = case
+      when last_active_date = v_today then streak_days
+      when last_active_date = v_today - 1 then streak_days + 1
+      else 1
+    end,
+    last_active_date = v_today
+  where id = p_user_id
+  returning * into v_profile;
+
+  return jsonb_build_object(
+    'points_earned', v_quest.points,
+    'points', v_profile.points,
+    'streak_days', v_profile.streak_days
+  );
+end;
+$$;
+
+-- Every condition set on the reward must be met. Points are spent, cards are kept.
+-- requires_rarity accepts that rarity or a higher one, from the reward's artist.
+-- Errors: profile_not_found, reward_not_found, already_redeemed, out_of_stock,
+--         missing_required_card, missing_required_rarity, not_enough_points
+create function public.redeem_reward(p_user_id uuid, p_reward_id uuid)
+returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_profile public.profiles;
+  v_reward public.rewards;
+  v_cost int;
+  v_code text;
+begin
+  select * into v_profile from public.profiles where id = p_user_id for no key update;
+  if not found then raise exception 'profile_not_found'; end if;
+
+  select * into v_reward from public.rewards where id = p_reward_id for no key update;
+  if not found then raise exception 'reward_not_found'; end if;
+
+  if exists (
+    select 1 from public.reward_redemptions
+    where user_id = p_user_id and reward_id = p_reward_id
+  ) then
+    raise exception 'already_redeemed';
+  end if;
+
+  if v_reward.stock = 0 then raise exception 'out_of_stock'; end if;
+
+  if v_reward.requires_card_id is not null and not exists (
+    select 1 from public.user_cards
+    where user_id = p_user_id and card_id = v_reward.requires_card_id
+  ) then
+    raise exception 'missing_required_card';
+  end if;
+
+  if v_reward.requires_rarity is not null and not exists (
+    select 1
+    from public.user_cards uc
+    join public.cards c on c.id = uc.card_id
+    where uc.user_id = p_user_id
+      and c.artist_id = v_reward.artist_id
+      and c.rarity >= v_reward.requires_rarity
+  ) then
+    raise exception 'missing_required_rarity';
+  end if;
+
+  v_cost := coalesce(v_reward.cost_points, 0);
+  if v_profile.points < v_cost then raise exception 'not_enough_points'; end if;
+
+  update public.rewards set stock = stock - 1 where id = p_reward_id;
+  update public.profiles set points = points - v_cost where id = p_user_id;
+
+  v_code := 'FAN-' || upper(left(replace(gen_random_uuid()::text, '-', ''), 10));
+  insert into public.reward_redemptions (user_id, reward_id, code)
+  values (p_user_id, p_reward_id, v_code);
+
+  return jsonb_build_object(
+    'code', v_code,
+    'points', v_profile.points - v_cost,
+    'stock', v_reward.stock - 1
+  );
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Dashboard
+-- ---------------------------------------------------------------------------
+
+-- Aggregates over all fans, so only the server (service_role) can read it.
+create view public.artist_stats
+with (security_invoker = true)
+as
+select
+  a.id as artist_id,
+  a.name,
+  q.unique_fans,
+  q.minutes_watched,
+  q.concert_checkins,
+  (
+    select count(*)
+    from public.user_cards uc
+    join public.cards c on c.id = uc.card_id
+    where c.artist_id = a.id
+  ) as cards_distributed,
+  (
+    select count(*)
+    from public.reward_redemptions rr
+    join public.rewards r on r.id = rr.reward_id
+    where r.artist_id = a.id
+  ) as rewards_redeemed
+from public.artists a
+cross join lateral (
+  select
+    count(distinct qc.user_id) as unique_fans,
+    coalesce(sum(qc.seconds_watched), 0) / 60 as minutes_watched,
+    count(*) filter (where qs.type = 'concert_checkin') as concert_checkins
+  from public.quest_completions qc
+  join public.quests qs on qs.id = qc.quest_id
+  where qs.artist_id = a.id
+) q;
+
+-- ---------------------------------------------------------------------------
+-- Permissions and row level security
+-- ---------------------------------------------------------------------------
+
+alter table public.profiles enable row level security;
+alter table public.artists enable row level security;
+alter table public.cards enable row level security;
+alter table public.packs enable row level security;
+alter table public.pack_openings enable row level security;
+alter table public.user_cards enable row level security;
+alter table public.quests enable row level security;
+alter table public.quest_completions enable row level security;
+alter table public.rewards enable row level security;
+alter table public.reward_redemptions enable row level security;
+
+-- Supabase may grant broad defaults on new objects; start from nothing.
+revoke all on
+  public.profiles, public.artists, public.cards, public.packs, public.pack_openings,
+  public.user_cards, public.quests, public.quest_completions, public.rewards,
+  public.reward_redemptions, public.artist_stats
+from public, anon, authenticated;
+
+grant select, insert, update, delete on
+  public.profiles, public.artists, public.cards, public.packs, public.pack_openings,
+  public.user_cards, public.quests, public.quest_completions, public.rewards,
+  public.reward_redemptions
+to service_role;
+grant select on public.artist_stats to service_role;
+
+-- Catalog: read-only for everyone.
+grant select on public.artists, public.cards, public.packs, public.rewards
+to anon, authenticated;
+-- No checkin_code here, so clients must list columns instead of using select *.
+grant select (id, artist_id, type, title, points, youtube_video_id, min_seconds, active)
+on public.quests to anon, authenticated;
+
+create policy "Catalog is readable" on public.artists for select to anon, authenticated using (true);
+create policy "Catalog is readable" on public.cards for select to anon, authenticated using (true);
+create policy "Catalog is readable" on public.packs for select to anon, authenticated using (true);
+create policy "Catalog is readable" on public.quests for select to anon, authenticated using (true);
+create policy "Catalog is readable" on public.rewards for select to anon, authenticated using (true);
+
+-- Fan data: each fan reads only their own rows. The only direct write is the username.
+grant select on
+  public.profiles, public.pack_openings, public.user_cards,
+  public.quest_completions, public.reward_redemptions
+to authenticated;
+grant update (username) on public.profiles to authenticated;
+
+create policy "Fans read their own profile" on public.profiles
+  for select to authenticated using ((select auth.uid()) = id);
+create policy "Fans update their own profile" on public.profiles
+  for update to authenticated
+  using ((select auth.uid()) = id) with check ((select auth.uid()) = id);
+create policy "Fans read their own openings" on public.pack_openings
+  for select to authenticated using ((select auth.uid()) = user_id);
+create policy "Fans read their own cards" on public.user_cards
+  for select to authenticated using ((select auth.uid()) = user_id);
+create policy "Fans read their own completions" on public.quest_completions
+  for select to authenticated using ((select auth.uid()) = user_id);
+create policy "Fans read their own redemptions" on public.reward_redemptions
+  for select to authenticated using ((select auth.uid()) = user_id);
+
+-- Functions: server only.
+revoke execute on function
+  public.handle_new_user(),
+  public.open_pack(uuid, uuid),
+  public.complete_quest(uuid, uuid, int, text),
+  public.redeem_reward(uuid, uuid)
+from public, anon, authenticated;
+grant execute on function
+  public.open_pack(uuid, uuid),
+  public.complete_quest(uuid, uuid, int, text),
+  public.redeem_reward(uuid, uuid)
+to service_role;
+
+commit;
