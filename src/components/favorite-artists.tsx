@@ -51,7 +51,7 @@ export function FavoriteArtists({
               }}
               className={`flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium ${
                 isFavorite
-                  ? "border-(--glow) bg-(--glow) text-background"
+                  ? "border-(--glow) bg-(--glow) text-foreground"
                   : "border-border text-foreground"
               }`}
             >

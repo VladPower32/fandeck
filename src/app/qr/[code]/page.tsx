@@ -21,7 +21,7 @@ export const metadata: Metadata = { title: "Check-in" };
  */
 export default function QrPage({ params }: PageProps<"/qr/[code]">) {
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-[2.5vmin] p-[3vmin] text-center">
+    <main className="night stage bg-background flex min-h-dvh flex-col items-center justify-center gap-[2.5vmin] p-[3vmin] text-center">
       <Suspense
         fallback={<div className="skeleton size-[58vmin] rounded-card" />}
       >

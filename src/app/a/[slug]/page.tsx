@@ -73,7 +73,7 @@ async function Invite({ params, searchParams }: Props) {
       </div>
 
       <div className="mt-8 lg:mt-0">
-        <h1 className="text-5xl text-glow">{artist.name}</h1>
+        <h1 className="text-[clamp(3rem,15.5vw,4.5rem)] text-glow">{artist.name}</h1>
         {serial ? (
           <>
             <p role="status" className="mt-3 text-lg">

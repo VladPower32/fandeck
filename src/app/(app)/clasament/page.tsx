@@ -17,7 +17,7 @@ type Props = Pick<PageProps<"/clasament">, "searchParams">;
 export default function RankingPage({ searchParams }: PageProps<"/clasament">) {
   return (
     <PageTransition>
-      <h1 className="text-5xl">Clasament</h1>
+      <h1 className="text-[clamp(3rem,15.5vw,4.5rem)]">Clasament</h1>
       <Suspense fallback={<ListSkeleton blocks={5} className="h-14" />}>
         <Ranking searchParams={searchParams} />
       </Suspense>

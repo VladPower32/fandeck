@@ -3,7 +3,7 @@ export function PackArt({ name, color }: { name: string; color: string }) {
   return (
     <div
       aria-hidden
-      className="@container relative flex aspect-5/7 w-full flex-col items-center justify-center overflow-hidden rounded-[6%] text-center text-white"
+      className="night @container relative flex aspect-5/7 w-full flex-col items-center justify-center overflow-hidden rounded-[6%] text-center text-white"
       style={{
         backgroundImage: `linear-gradient(115deg, #fff0 35%, #fff6 48%, #fff0 60%), conic-gradient(from 150deg at 50% -10%, transparent 12deg, #fff3 22deg, transparent 34deg, #fff3 44deg, transparent 56deg), linear-gradient(170deg, ${color}, color-mix(in oklab, ${color} 25%, var(--color-background)))`,
       }}

@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Schimburi" };
 export default function TradesPage() {
   return (
     <PageTransition>
-      <h1 className="text-5xl">Schimburi</h1>
+      <h1 className="text-[clamp(3rem,15.5vw,4.5rem)]">Schimburi</h1>
       <Suspense fallback={<ListSkeleton blocks={3} className="h-56" />}>
         <Trades />
       </Suspense>
@@ -48,7 +48,7 @@ async function Trades() {
 
       {trades.mine.length > 0 && (
         <section className="mt-section">
-          <h2 className="mb-4 text-3xl">Ofertele tale</h2>
+          <h2 className="mb-4 text-4xl">Ofertele tale</h2>
           <ul className="grid gap-4 lg:grid-cols-2">
             {trades.mine.map((offer) => (
               <Offer
@@ -65,7 +65,7 @@ async function Trades() {
       )}
 
       <section className="mt-section">
-        <h2 className="mb-4 text-3xl">Oferte de la fani</h2>
+        <h2 className="mb-4 text-4xl">Oferte de la fani</h2>
         {trades.others.length === 0 ? (
           <EmptyState
             title="Nicio ofertă acum"

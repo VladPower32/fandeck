@@ -3,7 +3,7 @@ import { ImageResponse } from "next/og";
 import type { ReactNode } from "react";
 
 // Link previews are drawn without CSS, so the tokens are repeated here.
-const COLOR = { background: "#0a0a0f", accent: "#ffc53d", muted: "#8a8a99" };
+const INK = "#111318";
 export const OG_SIZE = { width: 1200, height: 630 };
 
 type PreviewCard = { title: string; artistName: string; color: string };
@@ -25,16 +25,16 @@ export function renderPreview({
         width: "100%",
         height: "100%",
         padding: 72,
-        background: COLOR.background,
-        color: "#fff",
+        // A poster in the colour of the card on top, lightened so ink stays readable
+        backgroundColor: cards.at(-1)?.color ?? "#edeff2",
+        backgroundImage: "linear-gradient(#ffffff38, #ffffff38)",
+        color: INK,
         alignItems: "center",
         justifyContent: "space-between",
       }}
     >
       <div style={{ display: "flex", flexDirection: "column", width: 470 }}>
-        <div style={{ display: "flex", fontSize: 44 }}>
-          Fan<span style={{ color: COLOR.accent }}>Deck</span>
-        </div>
+        <div style={{ display: "flex", fontSize: 44 }}>FanDeck</div>
         <div
           style={{
             display: "flex",
@@ -50,7 +50,6 @@ export function renderPreview({
             display: "flex",
             marginTop: 24,
             fontSize: 34,
-            color: COLOR.muted,
           }}
         >
           {text}
@@ -82,10 +81,10 @@ function Card({
         height: 308,
         marginLeft: isFirst ? 0 : -44,
         padding: 22,
-        borderRadius: 24,
-        border: `6px solid ${COLOR.background}`,
+        borderRadius: 14,
+        border: `6px solid ${INK}`,
         background: color,
-        color: COLOR.background,
+        color: INK,
       }}
     >
       <div style={{ display: "flex", fontSize: 18 }}>{artistName}</div>

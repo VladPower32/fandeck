@@ -24,7 +24,7 @@ const HOW_TO_GET = {
 export default function CollectionPage() {
   return (
     <PageTransition>
-      <h1 className="text-5xl">Colecție</h1>
+      <h1 className="text-[clamp(3rem,15.5vw,4.5rem)]">Colecție</h1>
       <Suspense fallback={<CollectionSkeleton />}>
         <Collection />
       </Suspense>
@@ -75,7 +75,7 @@ async function Collection() {
           style={glow(artist.color)}
         >
           <div className="mb-4 flex items-center gap-4">
-            <h2 className="text-3xl text-glow">{artist.name}</h2>
+            <h2 className="text-4xl text-glow">{artist.name}</h2>
             <div
               aria-hidden
               className="h-px flex-1 bg-linear-to-r from-(--glow)/60 to-transparent"

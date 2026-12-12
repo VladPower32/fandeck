@@ -75,7 +75,7 @@ export function PackOpener({
         type="button"
         onClick={open}
         disabled={status !== "idle" || isUnavailable}
-        className={`btn btn-primary w-full ${isHighlighted ? "enabled:glow-strong enabled:outline-2 enabled:outline-offset-4 enabled:outline-(--glow)" : ""}`}
+        className={`btn btn-primary w-full ${isHighlighted ? "enabled:outline-2 enabled:outline-offset-4 enabled:outline-foreground" : ""}`}
       >
         {label}
       </button>

@@ -20,7 +20,7 @@ async function Verify() {
   if (!(await canViewDashboards())) return <NoDashboardAccess />;
   return (
     <div className="max-w-md">
-      <h1 className="text-5xl">Verifică un cod</h1>
+      <h1 className="text-[clamp(3rem,15.5vw,4.5rem)]">Verifică un cod</h1>
       <p className="mt-3 text-muted">
         Scanează codul din telefonul fanului. Marchează-l ca folosit când îi dai
         recompensa.

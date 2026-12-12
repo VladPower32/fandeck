@@ -27,12 +27,12 @@ export function BottomNav() {
     <motion.nav
       layoutRoot
       aria-label="Meniu principal"
-      className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      className="fixed inset-x-0 bottom-0 z-40 bg-foreground pb-[env(safe-area-inset-bottom)]"
     >
-      {/* The transition name must sit on the blurred element: on a parent it stops the blur. */}
+      {/* The active tab is a block of colour that slides along the bar. */}
       <ul
         style={{ viewTransitionName: "app-menu" }}
-        className="mx-auto grid max-w-lg grid-cols-4 rounded-card border border-white/10 bg-surface/60 backdrop-blur-xl backdrop-saturate-150"
+        className="mx-auto grid max-w-lg grid-cols-4 "
       >
         {ITEMS.map(({ href, label, icon }, i) => {
           const isActive = pathname === href;
@@ -42,14 +42,14 @@ export function BottomNav() {
                 href={href}
                 transitionTypes={[i < activeIndex ? "nav-back" : "nav-forward"]}
                 aria-current={isActive ? "page" : undefined}
-                className={`relative flex h-17 flex-col items-center gap-1 rounded-card pt-2.5 text-[0.6875rem] font-medium transition-colors ${
-                  isActive ? "text-foreground" : "text-muted"
+                className={`relative isolate flex h-17 flex-col items-center gap-1 justify-center text-xs font-medium transition-colors ${
+                  isActive ? "text-white" : "text-background/70"
                 }`}
               >
                 <svg
                   aria-hidden
                   viewBox="0 0 24 24"
-                  className={`size-6 ${isActive ? "text-accent drop-shadow-[0_0_10px_var(--color-accent)]" : ""}`}
+                  className="size-6"
                   fill="none"
                   stroke="currentColor"
                   strokeWidth={2}
@@ -63,7 +63,7 @@ export function BottomNav() {
                   <motion.span
                     layoutId="nav-dot"
                     transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                    className="absolute bottom-1.5 size-1.5 rounded-full bg-accent shadow-[0_0_12px_3px_var(--color-accent)]"
+                    className="absolute inset-0 -z-10 bg-accent"
                   />
                 )}
               </Link>

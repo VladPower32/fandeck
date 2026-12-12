@@ -14,6 +14,8 @@ const WIDTH = 1080;
 const HEIGHT = 1350;
 const CARD = { x: 230, y: 250, width: 620, height: 868 };
 const FRAME = 22;
+const INK = "#111318"; // on the poster
+const NIGHT = "#0a0a0f"; // inside the card, which is dark on every page
 
 /** The card's drawing as an image, copied from the SVG that is already on the page. */
 async function loadArt(svg: SVGSVGElement, width: number, height: number) {
@@ -37,14 +39,12 @@ async function loadArt(svg: SVGSVGElement, width: number, height: number) {
   }
 }
 
-/** Draws a picture for social media: the card on a dark stage, with a headline. */
+/** Draws a picture for social media: the card on a poster in the artist's colour. */
 async function drawCard(card: ShareableCard, svg: SVGSVGElement | null) {
   const styles = getComputedStyle(document.documentElement);
   const token = (name: string) => styles.getPropertyValue(name).trim();
-  const display = token("--font-bricolage") || "sans-serif";
-  const sans = token("--font-inter") || "sans-serif";
-  const background = token("--color-background");
-  const accent = token("--color-accent");
+  const display = token("--font-shoulders") || "sans-serif";
+  const sans = token("--font-instrument") || "sans-serif";
   const rarityColor = token(`--color-rarity-${card.rarity}`);
   await document.fonts.ready;
 
@@ -65,7 +65,7 @@ async function drawCard(card: ShareableCard, svg: SVGSVGElement | null) {
       maxWidth?: number;
     },
   ) {
-    const { size, color, weight = 800, family = display, maxWidth } = style;
+    const { size, color, weight = 900, family = display, maxWidth } = style;
     context.font = `${weight} ${size}px ${family}`;
     if (maxWidth) {
       const width = context.measureText(text).width;
@@ -77,32 +77,16 @@ async function drawCard(card: ShareableCard, svg: SVGSVGElement | null) {
     context.fillText(text, x, y);
   }
 
-  function fillGlow(
-    x: number,
-    y: number,
-    radius: number,
-    color: string,
-    alpha: number,
-  ) {
-    const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
-    gradient.addColorStop(0, color);
-    gradient.addColorStop(1, "transparent");
-    context.globalAlpha = alpha;
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, WIDTH, HEIGHT);
-    context.globalAlpha = 1;
-  }
-
-  context.fillStyle = background;
+  context.fillStyle = card.color;
   context.fillRect(0, 0, WIDTH, HEIGHT);
-  fillGlow(WIDTH / 2, 680, 800, rarityColor, 0.55);
-  fillGlow(WIDTH / 2, 0, 700, card.color, 0.4);
+  context.fillStyle = "rgb(255 255 255 / 22%)"; // keeps ink readable on dark colours
+  context.fillRect(0, 0, WIDTH, HEIGHT);
 
   context.textAlign = "center";
-  write("Am prins un card", WIDTH / 2, 110, { size: 54, color: "#fff" });
-  write(`${RARITY_STYLE[card.rarity].label}!`, WIDTH / 2, 205, {
-    size: 108,
-    color: rarityColor,
+  write("Am prins un card", WIDTH / 2, 84, { size: 54, color: INK });
+  write(`${RARITY_STYLE[card.rarity].label}!`, WIDTH / 2, 208, {
+    size: 116,
+    color: INK,
   });
 
   // Frame
@@ -110,11 +94,12 @@ async function drawCard(card: ShareableCard, svg: SVGSVGElement | null) {
   const frame = context.createLinearGradient(x, y, x + width, y + height);
   frame.addColorStop(0, "#fff");
   frame.addColorStop(0.3, rarityColor);
-  frame.addColorStop(0.75, background);
+  frame.addColorStop(0.75, NIGHT);
   frame.addColorStop(1, rarityColor);
   context.save();
-  context.shadowColor = rarityColor;
-  context.shadowBlur = 90;
+  context.shadowColor = "rgb(17 19 24 / 55%)";
+  context.shadowBlur = 50;
+  context.shadowOffsetY = 24;
   context.fillStyle = frame;
   context.beginPath();
   context.roundRect(x, y, width, height, 56);
@@ -144,7 +129,7 @@ async function drawCard(card: ShareableCard, svg: SVGSVGElement | null) {
     0,
     face.y,
   );
-  shade.addColorStop(0.12, background);
+  shade.addColorStop(0.12, NIGHT);
   shade.addColorStop(0.5, "transparent");
   context.fillStyle = shade;
   context.fillRect(face.x, face.y, face.width, face.height);
@@ -173,12 +158,12 @@ async function drawCard(card: ShareableCard, svg: SVGSVGElement | null) {
   context.restore();
 
   context.textAlign = "center";
-  write("FanDeck", WIDTH / 2, 1230, { size: 64, color: accent });
+  write("FanDeck", WIDTH / 2, 1230, { size: 72, color: INK });
   write(window.location.host, WIDTH / 2, 1285, {
     size: 30,
     weight: 500,
     family: sans,
-    color: "#fffb",
+    color: INK,
   });
 
   return new Promise<Blob>((resolve, reject) =>

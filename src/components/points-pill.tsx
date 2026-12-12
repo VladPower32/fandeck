@@ -37,7 +37,7 @@ export function PointsPill({ points }: { points: number }) {
   return (
     <motion.p
       style={{ scale }}
-      className="rounded-full border border-accent/30 bg-surface px-3.5 py-1.5 text-sm font-bold text-accent tabular-nums"
+      className="rounded-inner bg-surface px-3.5 py-1.5 text-sm font-bold text-accent tabular-nums"
     >
       <motion.span aria-hidden>{text}</motion.span>
       <span className="sr-only">

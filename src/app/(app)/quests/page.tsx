@@ -17,7 +17,7 @@ const CONCERTS_SHOWN = 6;
 export default function QuestsPage() {
   return (
     <PageTransition>
-      <h1 className="text-5xl">Quests</h1>
+      <h1 className="text-[clamp(3rem,15.5vw,4.5rem)]">Quests</h1>
       <Suspense fallback={<ListSkeleton blocks={4} className="h-28" />}>
         <QuestList />
       </Suspense>

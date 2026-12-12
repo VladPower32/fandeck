@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Autentificare" };
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <>
-      <h1 className="text-5xl">Autentificare</h1>
+      <h1 className="text-[clamp(3rem,15.5vw,4.5rem)]">Autentificare</h1>
       <Suspense>
         <ConfirmError searchParams={searchParams} />
       </Suspense>

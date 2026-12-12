@@ -6,9 +6,9 @@
   h2,
   h3 {
     font-family: var(--font-display);
-    font-weight: 800;
-    letter-spacing: -0.03em;
-    line-height: 1.05;
+    font-weight: 900;
+    letter-spacing: -0.005em;
+    line-height: 0.98;
   }
 
   h1,
@@ -17,12 +17,12 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--glow);
+    outline: 2px solid var(--color-foreground);
     outline-offset: 2px;
   }
 }
 
-/* Stage lights falling from above, in the colour of --glow. */
+/* Stage lights falling from above, in the colour of --glow. Only on dark surfaces. */
 @utility stage {
   background-image:
     radial-gradient(60rem 30rem at 15% -12rem, color-mix(in oklab, var(--glow) 38%, transparent), transparent 70%),
@@ -30,24 +30,26 @@
   background-repeat: no-repeat;
 }
 
-/* A surface with its corner lit by --glow. */
+/* A ticket: tinted by --glow, with a notch punched out of each side. */
 @utility panel {
-  border: 1px solid color-mix(in oklab, var(--glow) 18%, var(--color-border));
+  --notch: 9px;
   border-radius: var(--radius-card);
-  background: radial-gradient(130% 120% at 0% 0%, color-mix(in oklab, var(--glow) 16%, transparent), transparent 60%) var(--color-surface);
+  background: color-mix(in oklab, var(--glow) 24%, var(--color-surface));
+  mask:
+    radial-gradient(circle var(--notch) at 0 50%, #0000 98%, #000) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle var(--notch) at 100% 50%, #0000 98%, #000) 100% 0 / 51% 100% no-repeat;
 }
 
-/* Coloured light instead of grey shadows. */
 @utility glow-soft {
-  box-shadow: 0 12px 40px -16px color-mix(in oklab, var(--glow) 55%, transparent);
+  box-shadow: 0 8px 24px -12px color-mix(in oklab, var(--color-foreground) 45%, transparent);
 }
 @utility glow-strong {
-  box-shadow: 0 0 32px -4px color-mix(in oklab, var(--glow) 70%, transparent);
+  box-shadow: 0 14px 28px -14px color-mix(in oklab, #111318 75%, transparent);
 }
 
-/* --glow as text, lightened so that the darker artist colours stay readable. */
+/* --glow as text, mixed until every artist colour stays readable. */
 @utility text-glow {
-  color: color-mix(in oklab, var(--glow) 80%, white);
+  color: color-mix(in oklab, var(--glow) 52%, var(--glow-mix));
 }
 
 @utility btn {
@@ -61,7 +63,7 @@
   text-align: center;
   transition: scale 150ms, filter 150ms;
   &:not(:disabled):hover {
-    filter: brightness(1.1);
+    filter: brightness(1.15);
   }
   &:not(:disabled):active {
     scale: 0.97;
@@ -74,18 +76,19 @@
   }
 }
 @utility btn-primary {
-  background: linear-gradient(180deg, color-mix(in oklab, var(--glow) 85%, white), var(--glow));
-  color: var(--color-background);
+  background: var(--button);
+  color: var(--on-button);
   &:disabled {
     background: var(--color-surface-raised);
     color: var(--color-muted);
   }
 }
 @utility btn-secondary {
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-raised);
+  border: 1.5px solid var(--color-foreground);
+  background: transparent;
   color: var(--color-foreground);
   &:disabled {
+    border-color: var(--color-border);
     color: var(--color-muted);
   }
 }
@@ -96,7 +99,7 @@
   padding-inline: 1.125rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
-  background: color-mix(in oklab, var(--color-background) 60%, transparent);
+  background: var(--color-surface);
   font-size: 1rem;
   &::placeholder {
     color: var(--color-muted);

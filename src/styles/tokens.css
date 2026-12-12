@@ -6,19 +6,19 @@
  * because browsers read it before any CSS.
  */
 @theme static {
-  /* Night */
-  --color-background: #0a0a0f;
-  --color-surface: #15151d;
-  --color-surface-raised: #20202b;
-  --color-border: #2a2a37;
+  /* Paper and ink; cards, packs and dialogs switch to night, below */
+  --color-background: #edeff2;
+  --color-surface: #ffffff;
+  --color-surface-raised: #dde1e7;
+  --color-border: #c6ccd4;
 
   /* Text */
-  --color-foreground: #ffffff;
-  --color-muted: #8a8a99;
-  --color-danger: #ff8080;
+  --color-foreground: #111318;
+  --color-muted: #565c66;
+  --color-danger: #a3122b;
 
   /* The app's own light, for everything that does not belong to an artist */
-  --color-accent: #ffc53d;
+  --color-accent: #c8320e;
   --color-flame: #ff7a1a;
   --color-pack: #7c5cff; /* packs that are not tied to an artist */
 
@@ -36,8 +36,8 @@
   --text-3xl--line-height: 1.05;
 
   /* Radii */
-  --radius-card: 20px;
-  --radius-inner: 12px; /* media inside a card */
+  --radius-card: 10px;
+  --radius-inner: 6px; /* media inside a card */
 
   /* Spacing, on top of Tailwind's scale */
   --spacing-page: 1.25rem;
@@ -47,12 +47,15 @@
 }
 
 @theme inline {
-  --font-sans: var(--font-inter);
-  --font-display: var(--font-bricolage);
+  --font-sans: var(--font-instrument);
+  --font-display: var(--font-shoulders);
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
+  --glow-mix: black; /* what makes --glow readable as text */
+  --button: var(--color-foreground);
+  --on-button: var(--color-background);
 
   /* Colour stops of the conic gradients on holographic cards; each ends as it starts */
   --hologram:
@@ -66,4 +69,31 @@
    * an artist's colour with glow() from lib/glow.ts and everything inside follows.
    */
   --glow: var(--color-accent);
+}
+
+/* Where cards are shown: dark, so that their own colours and holograms stand out. */
+.night,
+.card-frame,
+dialog {
+  color-scheme: dark;
+  --color-background: #0a0a0f;
+  --color-surface: #15151d;
+  --color-surface-raised: #26262f;
+  --color-border: #34343f;
+  --color-foreground: #ffffff;
+  --color-muted: #a0a0ad;
+  --color-danger: #ff8080;
+  --color-accent: #ffc53d;
+  --glow-mix: white;
+  --button: color-mix(in oklab, var(--glow) 78%, white);
+  --on-button: #0a0a0f;
+  color: var(--color-foreground);
+}
+
+/* A flat field in the artist's colour, printed over in ink. */
+.poster {
+  background: color-mix(in oklab, var(--glow) 78%, white);
+  --color-muted: var(--color-foreground);
+  --bar: var(--color-foreground);
+  --track: color-mix(in oklab, var(--color-foreground) 20%, transparent);
 }

@@ -66,7 +66,7 @@ export function ActivityChart({ activity }: { activity: DayActivity[] }) {
               tabIndex={0}
               role="img"
               aria-label={`${formatDay(entry.day)}: ${entry.cards} carduri obținute, ${entry.checkins} check-in-uri`}
-              className="group relative flex h-full flex-1 flex-col items-center justify-end outline-none hover:bg-white/5 focus-visible:bg-white/10"
+              className="group relative flex h-full flex-1 flex-col items-center justify-end outline-none hover:bg-foreground/5 focus-visible:bg-foreground/10"
             >
               {i === peak && max > 0 && (
                 <span

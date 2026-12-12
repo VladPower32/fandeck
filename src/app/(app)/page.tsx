@@ -178,7 +178,7 @@ async function HomeContent() {
 
           {(others.length > 0 || untilLegendary !== null) && (
             <section className="mt-section flex flex-col gap-5">
-              <h2 className="text-3xl">
+              <h2 className="text-4xl">
                 {others.length > 0 ? "Alte pachete" : "Șansele tale"}
               </h2>
               {others.map((pack) => (
@@ -238,7 +238,7 @@ function FeaturedPack({
   return (
     <section
       aria-label={pack.name}
-      className="-mx-page mt-4 overflow-x-clip px-page pt-4 text-center lg:sticky lg:top-6 lg:mx-0 lg:pt-10"
+      className="poster -mx-page mt-6 overflow-x-clip px-page pt-10 pb-7 text-center lg:sticky lg:top-6 lg:mx-0 lg:rounded-card lg:px-10"
       style={glow(color)}
     >
       <div
@@ -267,7 +267,7 @@ function FeaturedPack({
           Live, încă <Countdown endsAt={pack.ends_at!} />
         </p>
       )}
-      <h2 className={`${isLive ? "mt-1" : "mt-7"} text-4xl`}>{pack.name}</h2>
+      <h2 className={`${isLive ? "mt-1" : "mt-7"} text-6xl`}>{pack.name}</h2>
       <p className="mt-2 text-balance text-muted">
         {hasDailyGoal ? (
           "Fă quest-urile de azi și deschide-l"
@@ -351,7 +351,7 @@ function NextReward({
 }) {
   return (
     <section className="mt-section" style={glow(artist.color)}>
-      <h2 className="text-3xl">Drumul tău cu {artist.name}</h2>
+      <h2 className="text-4xl">Drumul tău cu {artist.name}</h2>
       <p className="mt-2 mb-4">
         {attended === 0
           ? "Primul concert te așteaptă."
@@ -447,7 +447,7 @@ function TodaysQuests({
   return (
     <section className="mt-section">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-3xl">Quest-urile de azi</h2>
+        <h2 className="text-4xl">Quest-urile de azi</h2>
         <p className="text-sm text-muted tabular-nums">
           {daily.filter((q) => q.isDone).length}/{daily.length}
         </p>

@@ -26,7 +26,7 @@ type Props = Pick<PageProps<"/recompense">, "searchParams">;
 export default function RewardsPage({ searchParams }: Props) {
   return (
     <PageTransition>
-      <h1 className="text-5xl">Recompense</h1>
+      <h1 className="text-[clamp(3rem,15.5vw,4.5rem)]">Recompense</h1>
       <Suspense fallback={<ListSkeleton blocks={3} className="h-52" />}>
         <Rewards searchParams={searchParams} />
       </Suspense>
@@ -116,7 +116,7 @@ async function Rewards({ searchParams }: Props) {
               <span
                 className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${
                   reward.isUnlocked
-                    ? "bg-(--glow) text-background"
+                    ? "bg-foreground text-background"
                     : "bg-surface-raised text-muted"
                 }`}
               >

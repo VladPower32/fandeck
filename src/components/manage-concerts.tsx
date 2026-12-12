@@ -91,7 +91,7 @@ export function ManageConcerts({
             type="datetime-local"
             required
             aria-label="Data și ora, în România"
-            className="field min-w-0 scheme-dark"
+            className="field min-w-0"
           />
         </div>
         <input
