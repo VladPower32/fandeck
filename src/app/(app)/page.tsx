@@ -121,6 +121,11 @@ async function HomeContent() {
           {days(profile.streakDays)}
         </p>
       </div>
+      {!profile.isActiveToday && (
+        <p className="mt-1 text-right text-sm text-muted">
+          Fă un quest azi ca să-ți păstrezi streak-ul
+        </p>
+      )}
 
       {isDefaultUsername(profile.username) && <ChooseUsername />}
 
@@ -138,7 +143,7 @@ async function HomeContent() {
           <div className="mt-6">
             <EmptyState
               title="Niciun pachet acum"
-              text="Strânge puncte până apare următorul."
+              text="Strânge FanPoints până apare următorul."
             />
           </div>
         )}
@@ -407,11 +412,9 @@ function TodaysQuests({
     ...open,
   ].slice(0, QUESTS_SHOWN);
 
-  let message = `Fă un quest azi ca să ajungi la ${days(profile.streakDays + 1)}.`;
-  if (profile.isActiveToday)
-    message = "Ai fost activ azi. Streak-ul e în siguranță.";
-  else if (profile.streakDays === 0)
-    message = "Fă un quest azi ca să aprinzi flacăra.";
+  const message = profile.isActiveToday
+    ? "Ai fost activ azi. Streak-ul e în siguranță."
+    : `Orice quest în afară de intrarea zilnică îți duce streak-ul la ${days(profile.streakDays + 1)}.`;
 
   return (
     <section className="mt-section">

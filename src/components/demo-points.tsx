@@ -2,8 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { addDemoPoints } from "@/app/(app)/actions";
-import { DEMO_POINTS } from "@/lib/demo";
 import { points } from "@/lib/format";
+import { MAX_POINTS } from "@/lib/points";
 
 /** Only rendered for the demo account; the server checks the account again. */
 export function DemoPoints() {
@@ -29,7 +29,7 @@ export function DemoPoints() {
         disabled={isPending}
         className="btn btn-secondary w-full"
       >
-        {isPending ? "Se adaugă…" : `Demo: +${points(DEMO_POINTS)}`}
+        {isPending ? "Se adaugă…" : `Demo: umple la ${points(MAX_POINTS)}`}
       </button>
       {error && (
         <p role="alert" className="mt-2 text-sm text-danger">

@@ -52,7 +52,8 @@ export type Reward = {
   kind: RewardKind;
   requires_card_id: string | null;
   requires_rarity: Rarity | null;
-  cost_points: number | null;
+  /** All the artist's cards but the special ones; missing until supabase/upgrade.sql has run. */
+  requires_all_cards?: boolean;
   /** Check-ins at the artist's concerts; missing until supabase/upgrade.sql has run. */
   requires_concerts?: number | null;
   stock: number;

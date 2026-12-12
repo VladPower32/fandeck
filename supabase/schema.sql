@@ -23,10 +23,10 @@ create type public.reward_kind as enum ('merch', 'ticket', 'meet_greet');
 create table public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   username text not null unique check (char_length(username) between 3 and 30),
-  points int not null default 0 check (points >= 0), -- earned with quests, spent on packs
+  points int not null default 0 check (points >= 0), -- earned with quests up to 500, spent on packs
   sparks int not null default 0 check (sparks >= 0), -- "Scântei": from duplicates, spent on missing cards
   streak_days int not null default 0 check (streak_days >= 0),
-  last_active_date date,
+  last_active_date date, -- the last day with a quest other than the daily login
   -- Demo flag: when set, every pack this fan opens includes a card of this rarity.
   demo_force_rarity public.card_rarity,
   share_code text unique, -- address of the public collection page; null until the fan shares it
@@ -119,11 +119,14 @@ create table public.rewards (
   kind public.reward_kind not null,
   requires_card_id uuid references public.cards (id),
   requires_rarity public.card_rarity,
-  cost_points int check (cost_points > 0),
+  requires_all_cards boolean not null default false, -- all of the artist's, except the special ones
   requires_concerts int check (requires_concerts > 0), -- check-ins at this artist's concerts
   stock int not null check (stock >= 0),
   -- A reward without any condition would be free for everyone.
-  check (num_nonnulls(requires_card_id, requires_rarity, cost_points, requires_concerts) > 0)
+  check (
+    requires_concerts is not null or requires_rarity is not null
+    or requires_card_id is not null or requires_all_cards
+  )
 );
 
 create table public.reward_redemptions (
@@ -529,6 +532,8 @@ declare
   v_quest public.quests;
   v_today date := (now() at time zone 'Europe/Bucharest')::date;
   v_day date := v_today;
+  v_max_points constant int := 500; -- the app shows the same limit; see src/lib/points.ts
+  v_earned int;
 begin
   select * into v_profile from public.profiles where id = p_user_id for no key update;
   if not found then raise exception 'profile_not_found'; end if;
@@ -562,23 +567,34 @@ begin
   on conflict (user_id, quest_id, day) do nothing;
   if not found then raise exception 'already_completed'; end if;
 
-  -- The first quest of the day extends the streak, or restarts it after a gap.
-  update public.profiles
-  set
-    points = points + v_quest.points,
-    streak_days = case
-      when last_active_date = v_today then streak_days
-      when last_active_date = v_today - 1 then streak_days + 1
-      else 1
-    end,
-    last_active_date = v_today
-  where id = p_user_id
-  returning * into v_profile;
+  -- Never above the limit. A fan who already had more keeps it, but earns nothing.
+  v_earned := least(v_quest.points, greatest(v_max_points - v_profile.points, 0));
+  update public.profiles set points = points + v_earned where id = p_user_id;
+
+  -- The day's first quest other than the daily login extends the streak, or restarts it
+  -- after a gap. last_active_date is the last day that counted for the streak.
+  if v_quest.type <> 'daily_login' then
+    update public.profiles
+    set
+      streak_days = case
+        when last_active_date = v_today then streak_days
+        when last_active_date = v_today - 1 then streak_days + 1
+        else 1
+      end,
+      last_active_date = v_today
+    where id = p_user_id;
+  end if;
+  select * into v_profile from public.profiles where id = p_user_id;
 
   return jsonb_build_object(
-    'points_earned', v_quest.points,
+    'points_earned', v_earned,
     'points', v_profile.points,
-    'streak_days', v_profile.streak_days,
+    'is_capped', v_earned < v_quest.points,
+    -- The stored streak is only reset by the next quest that counts, so hide a broken one.
+    'streak_days', case
+      when v_profile.last_active_date >= v_today - 1 then v_profile.streak_days
+      else 0
+    end,
     'special_card', case when v_quest.type = 'concert_checkin' then
       public.give_special_card(p_user_id, v_quest.artist_id, 'concert')
     end
@@ -629,24 +645,22 @@ begin
 end;
 $$;
 
--- Every condition set on the reward must be met. Points are spent, cards are kept.
+-- Every condition set on the reward must be met. Rewards cost nothing and cards are kept.
 -- requires_rarity accepts that rarity or a higher one, from the reward's artist, but no
 -- special card.
 -- Errors: profile_not_found, reward_not_found, already_redeemed, out_of_stock,
 --         not_enough_concerts, missing_required_card, missing_required_rarity,
---         not_enough_points
+--         missing_required_cards
 create function public.redeem_reward(p_user_id uuid, p_reward_id uuid)
 returns jsonb
 language plpgsql
 set search_path = ''
 as $$
 declare
-  v_profile public.profiles;
   v_reward public.rewards;
-  v_cost int;
   v_code text;
 begin
-  select * into v_profile from public.profiles where id = p_user_id for no key update;
+  perform 1 from public.profiles where id = p_user_id for no key update;
   if not found then raise exception 'profile_not_found'; end if;
 
   select * into v_reward from public.rewards where id = p_reward_id for no key update;
@@ -685,11 +699,19 @@ begin
     raise exception 'missing_required_rarity';
   end if;
 
-  v_cost := coalesce(v_reward.cost_points, 0);
-  if v_profile.points < v_cost then raise exception 'not_enough_points'; end if;
+  if v_reward.requires_all_cards and exists (
+    select 1 from public.cards c
+    where c.artist_id = v_reward.artist_id
+      and c.special is null
+      and not exists (
+        select 1 from public.user_cards uc
+        where uc.user_id = p_user_id and uc.card_id = c.id
+      )
+  ) then
+    raise exception 'missing_required_cards';
+  end if;
 
   update public.rewards set stock = stock - 1 where id = p_reward_id;
-  update public.profiles set points = points - v_cost where id = p_user_id;
 
   v_code := 'FAN-' || upper(left(replace(gen_random_uuid()::text, '-', ''), 10));
   insert into public.reward_redemptions (user_id, reward_id, code)
@@ -697,7 +719,6 @@ begin
 
   return jsonb_build_object(
     'code', v_code,
-    'points', v_profile.points - v_cost,
     'stock', v_reward.stock - 1
   );
 end;
@@ -884,8 +905,8 @@ as $$
 $$;
 
 -- The top 10 fans of an artist, plus the asking fan's own row when they are further
--- down. Counted are the points from that artist's concerts in the last 30 days and every
--- different card owned: Common 10, Rare 30, special 50, Epic 100, Legendary 300.
+-- down. Only the different cards owned count: Common 1, Rare 3, special 5, Epic 10,
+-- Legendary 30. "points" is this score, not the fan's balance.
 create function public.artist_ranking(p_artist_id uuid, p_user_id uuid)
 returns table (place int, username text, points int, is_me boolean)
 language sql
@@ -893,20 +914,13 @@ stable
 set search_path = ''
 as $$
   with earned as (
-    select qc.user_id, q.points
-    from public.quest_completions qc
-    join public.quests q on q.id = qc.quest_id
-    where q.artist_id = p_artist_id
-      and q.type = 'concert_checkin'
-      and qc.day > (now() at time zone 'Europe/Bucharest')::date - 30
-    union all
     select owned.user_id, case
-      when owned.special is not null then 50
-      when owned.rarity = 'common' then 10
-      when owned.rarity = 'rare' then 30
-      when owned.rarity = 'epic' then 100
-      else 300
-    end
+      when owned.special is not null then 5
+      when owned.rarity = 'common' then 1
+      when owned.rarity = 'rare' then 3
+      when owned.rarity = 'epic' then 10
+      else 30
+    end as points
     from (
       select distinct uc.user_id, c.id, c.rarity, c.special
       from public.user_cards uc

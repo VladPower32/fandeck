@@ -6,6 +6,8 @@ export function count(n: number, one: string, many: string) {
   return `${n.toLocaleString("ro-RO")} ${needsDe ? "de " : ""}${many}`;
 }
 
-export const points = (n: number) => count(n, "punct", "puncte");
+/** The name stays the same in Romanian: "1 FanPoint", "340 FanPoints". */
+export const points = (n: number) =>
+  `${n.toLocaleString("ro-RO")} ${n === 1 ? "FanPoint" : "FanPoints"}`;
 export const sparks = (n: number) => count(n, "Scânteie", "Scântei");
 export const days = (n: number) => count(n, "zi", "zile");

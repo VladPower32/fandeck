@@ -9,11 +9,12 @@ import {
 } from "framer-motion";
 import { useEffect, useRef } from "react";
 import { points as formatPoints } from "@/lib/format";
+import { MAX_POINTS } from "@/lib/points";
 
 /** The balance in the header. It counts up, with a small pop, when points are earned. */
 export function PointsPill({ points }: { points: number }) {
   const value = useMotionValue(points);
-  const text = useTransform(value, (n) => formatPoints(Math.round(n)));
+  const text = useTransform(value, (n) => `${Math.round(n)}/${MAX_POINTS}`);
   const scale = useMotionValue(1);
   const isMotionReduced = useReducedMotion();
   const previous = useRef(points);
@@ -39,7 +40,9 @@ export function PointsPill({ points }: { points: number }) {
       className="rounded-full border border-accent/30 bg-surface px-3.5 py-1.5 text-sm font-bold text-accent tabular-nums"
     >
       <motion.span aria-hidden>{text}</motion.span>
-      <span className="sr-only">{formatPoints(points)}</span>
+      <span className="sr-only">
+        {formatPoints(points)} din {MAX_POINTS}
+      </span>
     </motion.p>
   );
 }

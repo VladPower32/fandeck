@@ -96,30 +96,27 @@ insert into public.packs (name, artist_id, cost_points, total_supply, remaining,
   ('Pachet zilnic', null, 100, 1000, 640, (now() at time zone 'Europe/Bucharest')::date),
   ('Ediție de concert Nova Rece', (select id from public.artists where name = 'Nova Rece'), 250, 500, 87, null);
 
--- The same steps for every artist: the more concerts, the closer the fan gets.
+-- The same steps for every artist: more concerts and rarer cards bring the fan closer.
 insert into public.rewards (
-  artist_id, title, kind, requires_card_id, requires_rarity, cost_points, requires_concerts, stock
+  artist_id, title, kind, requires_rarity, requires_all_cards, requires_concerts, stock
 )
 select
   a.id,
   r.title || case when r.is_named then a.name else '' end,
   r.kind::public.reward_kind,
-  case when r.needs_legendary then (
-    select c.id from public.cards c where c.artist_id = a.id and c.rarity = 'legendary'
-  ) end,
   r.rarity::public.card_rarity,
-  r.cost,
+  r.needs_all_cards,
   r.concerts,
   r.stock
 from public.artists a
 cross join (values
-  ('20% reducere la merch ', true, 'merch', false, 'rare', null::int, 1, 160),
-  ('Upgrade la Golden Circle', false, 'ticket', false, null, 1500, 3, 25),
-  ('Intrare la repetiții', false, 'ticket', false, 'epic', null, 5, 10),
-  ('Meet & greet cu ', true, 'meet_greet', true, null, null, 7, 5)
-) as r (title, is_named, kind, needs_legendary, rarity, cost, concerts, stock);
+  ('10% reducere la merch ', true, 'merch', 'rare', false, 1, 80),
+  ('Upgrade la Golden Circle', false, 'ticket', 'epic', false, 3, 12),
+  ('Intrare la repetiții', false, 'ticket', 'legendary', false, 5, 5),
+  ('Meet & greet cu ', true, 'meet_greet', null, true, 7, 2)
+) as r (title, is_named, kind, rarity, needs_all_cards, concerts, stock);
 
--- Logging in and sharing pay for one daily pack a day.
+-- Logging in and sharing pay for a daily pack every two days.
 insert into public.quests (artist_id, type, title, points, checkin_code)
 select
   id, 'concert_checkin'::public.quest_type, 'Check-in la concertul ' || name, 150,
@@ -131,7 +128,7 @@ select
   end
 from public.artists
 union all
-select null, 'daily_login', 'Intră zilnic în aplicație', 60, null
+select null, 'daily_login', 'Intră zilnic în aplicație', 10, null
 union all
 select null, 'share', 'Distribuie colecția ta', 40, null;
 
@@ -274,7 +271,7 @@ set
     'david', 'carla', 'horia', 'eva', 'paul', 'delia', 'robert', 'miruna', 'cezar', 'alma',
     'filip', 'denisa', 'sorin', 'amalia', 'victor', 'irina', 'edi', 'corina', 'dragos', 'nora'
   ])[1 + (f.n::int - 1) % 40] || (array['_07', '.live', '_buc', '23', 'xo'])[1 + (f.n::int - 1) / 40],
-  points = floor(random() * 900)::int,
+  points = floor(random() * 501)::int, -- the balance stops at 500
   streak_days = 1 + floor(random() * 6)::int,
   last_active_date = (
     select max(qc.day) from public.quest_completions qc where qc.user_id = p.id
@@ -283,7 +280,7 @@ from sim_fans f
 where p.id = f.id;
 
 -- ---------------------------------------------------------------------------
--- demo_fan: 340 points, 12-day streak up to yesterday, today's quests still open
+-- demo_fan: 340 of 500 points, 12-day streak up to yesterday, today's quests still open
 -- ---------------------------------------------------------------------------
 
 update public.profiles
@@ -309,7 +306,8 @@ select p.id, q.id, d.day, (d.day + time '18:00') at time zone 'Europe/Bucharest'
 from public.profiles p
 cross join public.quests q
 cross join seed_days d
-where p.username = 'demo_fan' and q.type = 'daily_login' and d.days_ago <= 12;
+-- Sharing is what kept the streak: the daily login alone does not count for it.
+where p.username = 'demo_fan' and q.type in ('daily_login', 'share') and d.days_ago <= 12;
 
 -- Two Nova Rece concerts: the next check-in is the third, which a better seat asks for.
 insert into public.quest_completions (user_id, quest_id, day, completed_at)
@@ -478,9 +476,12 @@ from (
         and c.special is null and c.rarity >= r.requires_rarity
     ))
     and public.concerts_attended(f.id, r.artist_id) >= coalesce(r.requires_concerts, 0)
-    and (r.requires_card_id is null or exists (
-      select 1 from public.user_cards uc
-      where uc.user_id = f.id and uc.card_id = r.requires_card_id
+    and (not r.requires_all_cards or not exists (
+      select 1 from public.cards c
+      where c.artist_id = r.artist_id and c.special is null
+        and not exists (
+          select 1 from public.user_cards uc where uc.user_id = f.id and uc.card_id = c.id
+        )
     ))
 ) e
 where e.n <= case e.kind when 'merch' then 40 when 'ticket' then 15 else 3 end;

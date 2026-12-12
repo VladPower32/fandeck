@@ -6,7 +6,6 @@ import { PageTransition } from "@/components/page-transition";
 import { ListSkeleton } from "@/components/skeleton";
 import { getRanking } from "@/lib/community";
 import { getArtists } from "@/lib/data";
-import { points } from "@/lib/format";
 import { glow } from "@/lib/glow";
 
 export const metadata: Metadata = { title: "Clasament" };
@@ -52,23 +51,19 @@ async function Ranking({ searchParams }: Props) {
   if (me && me.place <= TOP) {
     message = `Ești pe locul ${me.place}. Ai acces anticipat la bilete!`;
   } else if (me && last) {
-    message = `Ești pe locul ${me.place}. Mai ai ${points(last.points - me.points + 1)} până în top ${TOP}.`;
+    message = `Ești pe locul ${me.place}. Îți mai trebuie ${last.points - me.points + 1} la scor ca să intri în top ${TOP}.`;
   }
 
   return (
     <div className="lg:max-w-2xl" style={glow(artist.color)}>
-      <ArtistTabs
-        path="/clasament"
-        artists={artists}
-        currentId={artist.id}
-      />
+      <ArtistTabs path="/clasament" artists={artists} currentId={artist.id} />
 
       <section className="panel mt-5 p-card">
         <p className="font-semibold text-balance">{message}</p>
         <p className="mt-2 text-sm text-muted">
-          Primii {TOP} primesc acces anticipat la biletele {artist.name}.
-          Contează cardurile diferite, cu atât mai mult cu cât sunt mai rare, și
-          check-in-urile din ultimele 30 de zile.
+          Primii {TOP} primesc acces anticipat la biletele {artist.name}. Scorul
+          vine doar din cardurile diferite pe care le ai: Common 1, Rare 3,
+          Special 5, Epic 10, Legendary 30.
         </p>
       </section>
 
@@ -100,7 +95,8 @@ async function Ranking({ searchParams }: Props) {
                 {fan.is_me && <span className="text-muted"> (tu)</span>}
               </span>
               <span className="shrink-0 text-sm font-bold tabular-nums">
-                {points(fan.points)}
+                <span className="sr-only">Scor: </span>
+                {fan.points}
               </span>
             </li>
           ))}

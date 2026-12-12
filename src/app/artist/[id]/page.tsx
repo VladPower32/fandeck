@@ -177,7 +177,7 @@ async function Dashboard({
                 <tr>
                   <th className="w-8 py-2 text-left font-medium">#</th>
                   <th className="text-left font-medium">Fan</th>
-                  <th className="text-right font-medium">Puncte</th>
+                  <th className="text-right font-medium">Scor</th>
                 </tr>
               </thead>
               <tbody className="tabular-nums">

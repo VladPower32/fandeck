@@ -184,6 +184,11 @@ export function QuestCard({
             Ai {points(reward.points)} și un streak de{" "}
             {days(reward.streak_days)}
           </p>
+          {reward.is_capped && (
+            <p className="mt-2 text-sm font-semibold">
+              Ai atins plafonul, deschide un pachet
+            </p>
+          )}
           {reward.special_card && artist && (
             <div className="mt-5">
               <p className="mb-4 font-semibold text-balance">
@@ -276,7 +281,7 @@ export function QuestCard({
               onClick={() => submit(() => completeQuest(quest.id))}
               className={buttonClass}
             >
-              Revendică punctele
+              Revendică FanPoints
             </button>
           )}
 

@@ -2,11 +2,11 @@
 
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { DEMO_POINTS } from "@/lib/demo";
 import { isCheckinCodeValid } from "@/lib/checkin-code";
 import { getConcerts } from "@/lib/concerts";
 import { toSource } from "@/lib/invites";
 import { isAtVenue, isPosition, type Position } from "@/lib/location";
+import { MAX_POINTS } from "@/lib/points";
 import { getUserId, isDemoAccount } from "@/lib/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseUsername, USERNAME_HINT } from "@/lib/username";
@@ -25,6 +25,8 @@ export type QuestReward = {
   points_earned: number;
   points: number;
   streak_days: number;
+  /** The limit cut the points. Missing until supabase/upgrade.sql has run. */
+  is_capped?: boolean;
   /** The artist's card, at the first concert. Missing until supabase/upgrade.sql has run. */
   special_card?: SpecialCard | null;
 };
@@ -33,7 +35,7 @@ export type QuestReward = {
 const ERROR_MESSAGES: Record<string, string> = {
   pack_expired: "Pachetul nu mai este disponibil.",
   pack_sold_out: "Pachetul s-a epuizat.",
-  not_enough_points: "Nu ai destule puncte.",
+  not_enough_points: "Nu ai destui FanPoints.",
   no_cards_available: "Nu mai sunt carduri în acest pachet.",
   no_concert_now: "Azi nu e niciun concert al acestui artist.",
   quest_inactive: "Quest-ul nu mai este activ.",
@@ -44,6 +46,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   not_enough_concerts: "Mai ai de mers la concerte pentru recompensa asta.",
   card_is_special: "Cardurile speciale nu se pot crea sau schimba.",
   missing_required_card: "Îți lipsește cardul cerut.",
+  missing_required_cards: "Îți mai lipsesc carduri de la acest artist.",
   missing_required_rarity: "Îți lipsește un card cu raritatea cerută.",
   already_completed: "Ai făcut deja acest quest azi.",
   no_spare_copy: "Nu mai ai un duplicat liber din acest card.",
@@ -111,7 +114,7 @@ export async function openPack(
   };
 }
 
-/** Refills the demo account between rehearsals. Refused for everyone else. */
+/** Fills the demo account up to the limit between rehearsals. Refused for everyone else. */
 export async function addDemoPoints(): Promise<ActionResult<null>> {
   if (!(await isDemoAccount())) {
     return { ok: false, error: "Doar contul demo poate face asta." };
@@ -119,23 +122,11 @@ export async function addDemoPoints(): Promise<ActionResult<null>> {
 
   const userId = await getUserId();
   const supabase = createAdminClient();
-  const profile = await supabase
+  const { error } = await supabase
     .from("profiles")
-    .select("points")
-    .eq("id", userId)
-    .single<{ points: number }>();
-  if (profile.error) return fail(profile.error.message);
-
-  // Only writes if the balance is still the one just read, so that a pack opened at
-  // the same moment is never refunded.
-  const { data, error } = await supabase
-    .from("profiles")
-    .update({ points: profile.data.points + DEMO_POINTS })
-    .eq("id", userId)
-    .eq("points", profile.data.points)
-    .select("id");
+    .update({ points: MAX_POINTS })
+    .eq("id", userId);
   if (error) return fail(error.message);
-  if (data.length === 0) return fail("demo_points_conflict");
 
   revalidatePath("/", "layout");
   return { ok: true, data: null };

@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { RARITY_STYLE } from "@/components/game-card";
 import { getConcerts } from "@/lib/concerts";
 import { dayInRomania } from "@/lib/day";
-import { count, points as formatPoints } from "@/lib/format";
+import { count } from "@/lib/format";
 import {
   getLook,
   RARITIES,
@@ -39,13 +39,14 @@ export const getProfile = cache(async () => {
       }>(),
   );
 
+  // The daily login alone does not count; see complete_quest.
   const isActiveToday = profile.last_active_date === dayInRomania();
   const isStreakAlive =
     isActiveToday || profile.last_active_date === dayInRomania(1);
   return {
     username: profile.username,
     points: profile.points,
-    // The stored streak is only reset by the next quest, so hide a broken one.
+    // The stored streak is only reset by the next quest that counts, so hide a broken one.
     streakDays: isStreakAlive ? profile.streak_days : 0,
     isActiveToday,
   };
@@ -264,7 +265,7 @@ export async function getLatestCards(limit: number) {
 export async function getRewards() {
   const userId = await getUserId();
   const supabase = await createClient();
-  const [rewards, redemptions, collection, profile, concerts] = await Promise.all([
+  const [rewards, redemptions, collection, concerts] = await Promise.all([
     supabase
       .from("rewards")
       .select("*") // requires_concerts is missing until supabase/upgrade.sql has run
@@ -279,7 +280,6 @@ export async function getRewards() {
         { merge: false }
       >(),
     getCollection(),
-    getProfile(),
     getConcertCounts(),
   ]);
 
@@ -292,7 +292,7 @@ export async function getRewards() {
       const group = collection.find(
         ({ artist }) => artist.id === reward.artist_id,
       );
-      const { requires_rarity: rarity, cost_points: cost } = reward;
+      const rarity = reward.requires_rarity;
       const concertsNeeded = reward.requires_concerts ?? 0;
       const concertsAttended = concerts.get(reward.artist_id) ?? 0;
       const conditions: { text: string; isMet: boolean }[] = [];
@@ -328,10 +328,12 @@ export async function getRewards() {
           ),
         });
       }
-      if (cost) {
+      if (reward.requires_all_cards) {
+        const needed = group?.cards.filter((card) => !card.special) ?? [];
+        const owned = needed.filter((card) => card.serials.length > 0);
         conditions.push({
-          text: `Costă ${formatPoints(cost)} (ai ${profile.points.toLocaleString("ro-RO")})`,
-          isMet: profile.points >= cost,
+          text: `Ai toate cele ${count(needed.length, "card", "carduri")} ${group?.artist.name}, fără cele speciale (ai ${owned.length})`,
+          isMet: needed.length > 0 && owned.length === needed.length,
         });
       }
 
