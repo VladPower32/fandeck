@@ -86,7 +86,7 @@ export async function publishNews(
 /** Adds a concert, where fans can check in on its day. */
 export async function addConcert(
   artistId: string,
-  concert: { city: string; venue: string; startsAt: string },
+  concert: { city: string; venue: string; startsAt: string; ticketUrl: string },
 ): Promise<ActionResult<null>> {
   if (!(await canViewDashboards())) return { ok: false, error: NO_PERMISSION };
 
@@ -99,13 +99,26 @@ export async function addConcert(
   if (startsAt.getTime() < Date.now() - 8 * 60 * 60 * 1000) {
     return { ok: false, error: "Data a trecut deja." };
   }
+  const ticketUrl = concert.ticketUrl.trim();
+  if (
+    ticketUrl &&
+    !(URL.canParse(ticketUrl) && ticketUrl.startsWith("https://"))
+  ) {
+    return {
+      ok: false,
+      error: "Linkul de bilete trebuie să înceapă cu https://",
+    };
+  }
 
-  const { error } = await createAdminClient().from("concerts").insert({
-    artist_id: artistId,
-    city,
-    venue,
-    starts_at: startsAt.toISOString(),
-  });
+  const { error } = await createAdminClient()
+    .from("concerts")
+    .insert({
+      artist_id: artistId,
+      city,
+      venue,
+      starts_at: startsAt.toISOString(),
+      ticket_url: ticketUrl || null,
+    });
   if (error?.code === "23505") {
     return { ok: false, error: "Artistul are deja un concert în ziua asta." };
   }

@@ -10,6 +10,7 @@ export type Concert = {
   artist_id: string;
   city: string;
   venue: string;
+  ticket_url: string | null;
   /** The concert's calendar day, which its check-in is recorded for. */
   day: string;
   /** "azi, 20:00" */
@@ -26,14 +27,14 @@ export const getConcerts = cache(async (): Promise<Concert[] | null> => {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("concerts")
-    .select("id, artist_id, city, venue, starts_at")
+    .select("id, artist_id, city, venue, ticket_url, starts_at")
     .gt(
       "starts_at",
       new Date(Date.now() - CHECKIN_HOURS * 60 * 60 * 1000).toISOString(),
     )
     .order("starts_at")
     .overrideTypes<
-      (Pick<Concert, "id" | "artist_id" | "city" | "venue"> & {
+      (Pick<Concert, "id" | "artist_id" | "city" | "venue" | "ticket_url"> & {
         starts_at: string;
       })[],
       { merge: false }

@@ -15,7 +15,8 @@
 --    through the link, one for the first check-in at a concert.
 -- 10. Rewards also ask for concerts: merch 1, tickets 3, meet & greet 7.
 -- 11. Concerts have a date and a place, added from the artist dashboard. Fans can only
---     check in on the day of a concert, once.
+--     check in on the day of a concert, once. They can have a link to buy tickets.
+-- 12. The seat upgrade becomes an upgrade to the Golden Circle.
 
 begin;
 
@@ -60,6 +61,9 @@ begin
 end;
 $$;
 
+update public.rewards set title = 'Upgrade la Golden Circle'
+where title = 'Upgrade la loc în fața scenei';
+
 update public.packs set restocked_on = (now() at time zone 'Europe/Bucharest')::date
 where name = 'Pachet zilnic' and restocked_on is null;
 
@@ -91,8 +95,11 @@ create table if not exists public.concerts (
   artist_id uuid not null references public.artists (id) on delete cascade,
   city text not null check (char_length(city) between 1 and 40),
   venue text not null check (char_length(venue) between 1 and 60),
-  starts_at timestamptz not null
+  starts_at timestamptz not null,
+  ticket_url text check (ticket_url ~ '^https://') -- where fans buy tickets
 );
+alter table public.concerts
+add column if not exists ticket_url text check (ticket_url ~ '^https://');
 create unique index if not exists concerts_artist_day_idx
 on public.concerts (artist_id, ((starts_at at time zone 'Europe/Bucharest')::date));
 

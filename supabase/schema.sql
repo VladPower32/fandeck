@@ -176,7 +176,8 @@ create table public.concerts (
   artist_id uuid not null references public.artists (id) on delete cascade,
   city text not null check (char_length(city) between 1 and 40),
   venue text not null check (char_length(venue) between 1 and 60),
-  starts_at timestamptz not null
+  starts_at timestamptz not null,
+  ticket_url text check (ticket_url ~ '^https://') -- where fans buy tickets
 );
 create unique index if not exists concerts_artist_day_idx
 on public.concerts (artist_id, ((starts_at at time zone 'Europe/Bucharest')::date));

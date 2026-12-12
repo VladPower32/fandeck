@@ -114,7 +114,7 @@ select
 from public.artists a
 cross join (values
   ('20% reducere la merch ', true, 'merch', false, 'rare', null::int, 1, 160),
-  ('Upgrade la loc în fața scenei', false, 'ticket', false, null, 1500, 3, 25),
+  ('Upgrade la Golden Circle', false, 'ticket', false, null, 1500, 3, 25),
   ('Intrare la repetiții', false, 'ticket', false, 'epic', null, 5, 10),
   ('Meet & greet cu ', true, 'meet_greet', true, null, null, 7, 5)
 ) as r (title, is_named, kind, needs_legendary, rarity, cost, concerts, stock);
@@ -136,11 +136,13 @@ union all
 select null, 'share', 'Distribuie colecția ta', 40, null;
 
 -- The concerts of the last month and the next ones. Nova Rece plays today, for the demo.
-insert into public.concerts (artist_id, city, venue, starts_at)
+-- The artists are invented, so the ticket link only opens the shop's first page.
+insert into public.concerts (artist_id, city, venue, starts_at, ticket_url)
 select
   a.id, c.city, c.venue,
   ((now() at time zone 'Europe/Bucharest')::date + c.in_days + time '20:00')
-    at time zone 'Europe/Bucharest'
+    at time zone 'Europe/Bucharest',
+  'https://www.iabilet.ro/'
 from (values
   ('Lumi', -25, 'București', 'Hala Neon'),
   ('Nova Rece', -21, 'Iași', 'Clubul Subsol'),

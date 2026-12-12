@@ -10,6 +10,7 @@ import {
 import { CheckMark } from "@/components/check-mark";
 import { GameCard } from "@/components/game-card";
 import { QrScanner } from "@/components/qr-scanner";
+import { TicketLink } from "@/components/ticket-link";
 import type { Concert } from "@/lib/concerts";
 import { days, points } from "@/lib/format";
 import { glow } from "@/lib/glow";
@@ -140,12 +141,15 @@ export function QuestCard({
       </div>
 
       {concert && (
-        <p className="-mt-2 text-sm text-muted">
-          <span className="inline-block first-letter:uppercase">
-            {concert.when}
-          </span>
-          , {concert.city}, {concert.venue}
-        </p>
+        <div className="-mt-2 flex items-center gap-3">
+          <p className="min-w-0 flex-1 text-sm text-muted">
+            <span className="inline-block first-letter:uppercase">
+              {concert.when}
+            </span>
+            , {concert.city}, {concert.venue}
+          </p>
+          {!isDone && <TicketLink concert={concert} />}
+        </div>
       )}
 
       {reward && (

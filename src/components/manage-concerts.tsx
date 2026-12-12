@@ -45,6 +45,7 @@ export function ManageConcerts({
                 city: String(form.get("city")),
                 venue: String(form.get("venue")),
                 startsAt: String(form.get("startsAt")),
+                ticketUrl: String(form.get("ticketUrl")),
               }),
             () => formRef.current?.reset(),
           );
@@ -77,6 +78,16 @@ export function ManageConcerts({
             className="field min-w-0 scheme-dark"
           />
         </div>
+        <input
+          name="ticketUrl"
+          type="url"
+          pattern="https://.*"
+          title="Un link care începe cu https://"
+          aria-label="Linkul de unde se cumpără bilete, opțional"
+          placeholder="Link pentru bilete (opțional)"
+          autoComplete="off"
+          className="field"
+        />
         <button
           type="submit"
           disabled={isPending}
@@ -92,12 +103,13 @@ export function ManageConcerts({
       </form>
       {concerts.length > 0 && (
         <ul className="mt-5 divide-y divide-border border-t border-border">
-          {concerts.map(({ id, city, venue, when }) => (
+          {concerts.map(({ id, city, venue, when, ticket_url }) => (
             <li key={id} className="flex items-center gap-3 py-1 text-sm">
               <span className="min-w-0 flex-1 py-1">
                 {city}, {venue}
                 <span className="block text-muted first-letter:uppercase">
                   {when}
+                  {!ticket_url && ", fără link de bilete"}
                 </span>
               </span>
               <button

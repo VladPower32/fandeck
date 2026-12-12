@@ -26,6 +26,7 @@ import {
   getQuests,
   getRewards,
 } from "@/lib/data";
+import { TicketLink } from "@/components/ticket-link";
 import { type Concert, getConcerts } from "@/lib/concerts";
 import { getShopPacks, isExpired } from "@/lib/drops";
 import { getFavorites } from "@/lib/favorites";
@@ -332,13 +333,16 @@ function NextReward({
           {concert.when}, {concert.city}, {concert.venue}
         </p>
       )}
-      <Link
-        href={`/recompense?artist=${artist.id}`}
-        transitionTypes={["nav-forward"]}
-        className="btn btn-secondary mt-5"
-      >
-        Vezi recompensele
-      </Link>
+      <div className="mt-5 flex flex-wrap gap-3">
+        {concert && <TicketLink concert={concert} />}
+        <Link
+          href={`/recompense?artist=${artist.id}`}
+          transitionTypes={["nav-forward"]}
+          className="btn btn-secondary px-4 text-sm"
+        >
+          Vezi recompensele
+        </Link>
+      </div>
     </section>
   );
 }
