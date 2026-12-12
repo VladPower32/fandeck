@@ -7,6 +7,7 @@ import {
   completeWatchQuest,
   type QuestReward,
 } from "@/app/(app)/actions";
+import { QrScanner } from "@/components/qr-scanner";
 import { WatchQuest } from "@/components/watch-quest";
 import { days, points } from "@/lib/format";
 import type { Artist, Quest } from "@/lib/types";
@@ -36,6 +37,7 @@ async function shareApp() {
 
 export function QuestCard({ quest, artist, isDone }: QuestCardProps) {
   const [isWatching, setIsWatching] = useState(false);
+  const [isScanning, setIsScanning] = useState(false);
   const [reward, setReward] = useState<QuestReward>();
   const [error, setError] = useState<string>();
   const [isPending, startTransition] = useTransition();
@@ -53,6 +55,10 @@ export function QuestCard({ quest, artist, isDone }: QuestCardProps) {
         setError("Ceva nu a mers. Încearcă din nou.");
       }
     });
+  }
+
+  function checkIn(code: string) {
+    submit(() => completeQuest(quest.id, code));
   }
 
   return (
@@ -111,31 +117,57 @@ export function QuestCard({ quest, artist, isDone }: QuestCardProps) {
           )}
 
           {quest.type === "concert_checkin" && (
-            <form
-              className="flex gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const code = new FormData(event.currentTarget).get("code");
-                submit(() => completeQuest(quest.id, String(code)));
-              }}
-            >
-              <input
-                name="code"
-                required
-                autoComplete="off"
-                autoCapitalize="characters"
-                aria-label="Codul de la concert"
-                placeholder="Codul de la concert"
-                className="h-12 min-w-0 flex-1 rounded-xl border border-border bg-surface px-4 text-base outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/40"
-              />
+            <>
+              {isScanning && (
+                <QrScanner
+                  onScan={(code) => {
+                    setIsScanning(false);
+                    checkIn(code);
+                  }}
+                />
+              )}
               <button
-                type="submit"
+                type="button"
                 disabled={isPending}
-                className="h-12 rounded-xl bg-accent px-5 font-semibold text-accent-foreground disabled:opacity-60"
+                onClick={() => {
+                  setError(undefined);
+                  setIsScanning(!isScanning);
+                }}
+                className={buttonClass}
               >
-                Check-in
+                {isPending
+                  ? "Se verifică…"
+                  : isScanning
+                    ? "Oprește camera"
+                    : "Scanează codul QR"}
               </button>
-            </form>
+              <form
+                className="flex gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setIsScanning(false);
+                  const code = new FormData(event.currentTarget).get("code");
+                  checkIn(String(code));
+                }}
+              >
+                <input
+                  name="code"
+                  required
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  aria-label="Codul de la concert"
+                  placeholder="sau scrie codul"
+                  className="h-12 min-w-0 flex-1 rounded-xl border border-border bg-surface px-4 text-base outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/40"
+                />
+                <button
+                  type="submit"
+                  disabled={isPending}
+                  className="h-12 rounded-xl border border-border px-5 font-semibold disabled:opacity-60"
+                >
+                  Trimite
+                </button>
+              </form>
+            </>
           )}
 
           {quest.type === "daily_login" && (
