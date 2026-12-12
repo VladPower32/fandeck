@@ -3,7 +3,16 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { cache } from "react";
 import { getUserId } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
-import type { Artist, Card, Pack, Quest } from "@/lib/types";
+import { RARITY_STYLE } from "@/components/game-card";
+import { points as formatPoints } from "@/lib/format";
+import {
+  RARITIES,
+  type Artist,
+  type Card,
+  type Pack,
+  type Quest,
+  type Reward,
+} from "@/lib/types";
 
 function unwrap<T>(result: { data: T | null; error: PostgrestError | null }) {
   if (result.error) throw new Error(result.error.message);
@@ -130,4 +139,79 @@ export async function getCollection() {
       .filter((card) => card.artist_id === artist.id)
       .map((card) => ({ ...card, serials: serials.get(card.id) ?? [] })),
   }));
+}
+
+/** Every reward with its conditions, checked by the same rules as redeem_reward. */
+export async function getRewards() {
+  const userId = await getUserId();
+  const supabase = await createClient();
+  const [rewards, redemptions, collection, profile] = await Promise.all([
+    supabase
+      .from("rewards")
+      .select(
+        "id, artist_id, title, kind, requires_card_id, requires_rarity, cost_points, stock",
+      )
+      .order("title")
+      .overrideTypes<Reward[], { merge: false }>(),
+    supabase
+      .from("reward_redemptions")
+      .select("reward_id, code")
+      .eq("user_id", userId)
+      .overrideTypes<{ reward_id: string; code: string }[], { merge: false }>(),
+    getCollection(),
+    getProfile(),
+  ]);
+
+  const codes = new Map(
+    unwrap(redemptions).map(({ reward_id, code }) => [reward_id, code]),
+  );
+
+  return unwrap(rewards)
+    .map((reward) => {
+      const group = collection.find(
+        ({ artist }) => artist.id === reward.artist_id,
+      );
+      const { requires_rarity: rarity, cost_points: cost } = reward;
+      const conditions: { text: string; isMet: boolean }[] = [];
+
+      if (reward.requires_card_id) {
+        const card = collection
+          .flatMap(({ cards }) => cards)
+          .find(({ id }) => id === reward.requires_card_id);
+        conditions.push({
+          text: card
+            ? `Ai cardul ${card.title} (${RARITY_STYLE[card.rarity].label})`
+            : "Ai cardul cerut",
+          isMet: card !== undefined && card.serials.length > 0,
+        });
+      }
+      if (rarity) {
+        const minimum = RARITIES.indexOf(rarity);
+        const isTop = minimum === RARITIES.length - 1;
+        conditions.push({
+          text: `Ai un card ${RARITY_STYLE[rarity].label}${isTop ? "" : " sau mai rar"} de la ${group?.artist.name}`,
+          isMet: !!group?.cards.some(
+            (card) =>
+              card.serials.length > 0 &&
+              RARITIES.indexOf(card.rarity) >= minimum,
+          ),
+        });
+      }
+      if (cost) {
+        conditions.push({
+          text: `Costă ${formatPoints(cost)} (ai ${profile.points.toLocaleString("ro-RO")})`,
+          isMet: profile.points >= cost,
+        });
+      }
+
+      const code = codes.get(reward.id);
+      return {
+        ...reward,
+        artist: group?.artist,
+        conditions,
+        code,
+        isUnlocked: code !== undefined || conditions.every((c) => c.isMet),
+      };
+    })
+    .sort((a, b) => Number(b.isUnlocked) - Number(a.isUnlocked));
 }

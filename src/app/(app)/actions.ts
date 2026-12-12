@@ -25,6 +25,10 @@ const ERROR_MESSAGES: Record<string, string> = {
   quest_inactive: "Quest-ul nu mai este activ.",
   not_watched_enough: "Nu ai urmărit destul din clip.",
   invalid_checkin_code: "Codul nu este corect.",
+  already_redeemed: "Ai revendicat deja recompensa. Reîncarcă pagina ca să vezi codul.",
+  out_of_stock: "Recompensa s-a epuizat.",
+  missing_required_card: "Îți lipsește cardul cerut.",
+  missing_required_rarity: "Îți lipsește un card cu raritatea cerută.",
   already_completed: "Ai făcut deja acest quest azi.",
 };
 
@@ -80,6 +84,20 @@ export async function openPack(
       };
     }),
   };
+}
+
+/** The code is not returned: the refreshed rewards page shows it. */
+export async function redeemReward(
+  rewardId: string,
+): Promise<ActionResult<null>> {
+  const { error } = await createAdminClient().rpc("redeem_reward", {
+    p_user_id: await getUserId(),
+    p_reward_id: rewardId,
+  });
+  if (error) return fail(error.message);
+
+  revalidatePath("/", "layout");
+  return { ok: true, data: null };
 }
 
 async function runCompleteQuest(

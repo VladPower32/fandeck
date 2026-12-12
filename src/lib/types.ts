@@ -32,6 +32,19 @@ export type Quest = {
   min_seconds: number | null;
 };
 
+export type RewardKind = "merch" | "ticket" | "meet_greet";
+
+export type Reward = {
+  id: string;
+  artist_id: string;
+  title: string;
+  kind: RewardKind;
+  requires_card_id: string | null;
+  requires_rarity: Rarity | null;
+  cost_points: number | null;
+  stock: number;
+};
+
 /** A card that just came out of a pack. */
 export type OpenedCard = {
   userCardId: string;
