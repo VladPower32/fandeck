@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CardBack, GameCard, RARITY_STYLE } from "@/components/game-card";
+import { ShareCardButton } from "@/components/share-card-button";
 import { TearablePack } from "@/components/tearable-pack";
 import { count, points } from "@/lib/format";
 import { glow } from "@/lib/glow";
@@ -34,9 +35,9 @@ type PackRevealProps = {
 };
 
 function getRarest(cards: OpenedCard[]) {
-  return cards
-    .map(({ rarity }) => rarity)
-    .reduce((a, b) => (RARITIES.indexOf(b) > RARITIES.indexOf(a) ? b : a));
+  return cards.reduce((a, b) =>
+    RARITIES.indexOf(b.rarity) > RARITIES.indexOf(a.rarity) ? b : a,
+  );
 }
 
 /** The fan tears the pack, then taps each card to turn it over. */
@@ -110,7 +111,7 @@ export function PackReveal({
         <TearablePack
           name={packName}
           color={packColor}
-          burstColor={cards && RARITY_STYLE[getRarest(cards)].color}
+          burstColor={cards && RARITY_STYLE[getRarest(cards).rarity].color}
           onTorn={() => setIsTorn(true)}
         />
       )}
@@ -336,6 +337,7 @@ function Summary({
   const duplicates = cards.filter((card) => card.refund > 0);
   const newCount = cards.length - duplicates.length;
   const refund = duplicates.reduce((sum, card) => sum + card.refund, 0);
+  const rarest = getRarest(cards);
 
   return (
     <div className="h-full overflow-y-auto">
@@ -387,6 +389,13 @@ function Summary({
           >
             Vezi colecția
           </Link>
+          {rarest.rarity !== "common" && (
+            <ShareCardButton
+              card={rarest}
+              label={`Distribuie ${rarest.title}`}
+              className="btn-secondary"
+            />
+          )}
           <button type="button" onClick={onClose} className="btn btn-secondary">
             Închide
           </button>

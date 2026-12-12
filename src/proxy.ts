@@ -39,9 +39,7 @@ export async function proxy(request: NextRequest) {
     isSignedIn = Boolean(data?.claims);
   }
 
-  // /qr/[code] only draws the code in its own URL, so the venue laptop needs no account.
-  const isPublic = PUBLIC_PATHS.includes(pathname) || pathname.startsWith("/qr/");
-  if (!isSignedIn && !isPublic) {
+  if (!isSignedIn && !PUBLIC_PATHS.includes(pathname)) {
     return redirectTo("/login", request, response);
   }
   if (isSignedIn && GUEST_ONLY_PATHS.includes(pathname)) {

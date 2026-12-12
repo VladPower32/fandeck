@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { DEMO_POINTS } from "@/lib/demo";
+import { isCheckinCodeValid } from "@/lib/checkin-code";
 import { getUserId, isDemoAccount } from "@/lib/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Artist, OpenedCard, Rarity } from "@/lib/types";
@@ -68,7 +69,7 @@ export async function openPack(
       rarity: Rarity;
       serial: number;
       max_supply: number | null;
-      refund?: number; // missing until duplicate-refunds.sql has run
+      refund?: number; // missing until supabase/upgrade.sql has run
     }[];
   };
   return {
@@ -149,8 +150,29 @@ async function runCompleteQuest(
 }
 
 /** For every quest except videos, which the database rejects without watch time. */
-export async function completeQuest(questId: string, checkinCode?: string) {
-  return runCompleteQuest(questId, { p_checkin_code: checkinCode });
+export async function completeQuest(
+  questId: string,
+  checkinCode?: string,
+): Promise<ActionResult<QuestReward>> {
+  if (checkinCode === undefined) return runCompleteQuest(questId, {});
+
+  // Fans send the code that is on the venue's screen right now. Only then does the
+  // server pass on the concert's permanent code, which never reaches a browser.
+  if (!isCheckinCodeValid(questId, checkinCode)) {
+    return {
+      ok: false,
+      error: "Codul nu este corect sau a expirat. Scanează codul de pe ecran.",
+    };
+  }
+  const quest = await createAdminClient()
+    .from("quests")
+    .select("checkin_code")
+    .eq("id", questId)
+    .single<{ checkin_code: string | null }>();
+  if (quest.error) return fail(quest.error.message);
+  return runCompleteQuest(questId, {
+    p_checkin_code: quest.data.checkin_code ?? undefined,
+  });
 }
 
 export async function startWatching(questId: string) {

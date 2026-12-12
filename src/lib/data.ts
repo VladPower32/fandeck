@@ -2,6 +2,7 @@ import "server-only";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { cache } from "react";
 import { getUserId } from "@/lib/session";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { RARITY_STYLE } from "@/components/game-card";
 import { points as formatPoints } from "@/lib/format";
@@ -76,6 +77,17 @@ export async function getPacks() {
       .order("cost_points")
       .overrideTypes<Pack[], { merge: false }>(),
   );
+}
+
+/**
+ * Packs until a Legendary is certain, at most. Null while the database does not have
+ * supabase/upgrade.sql, so that the app never promises what it cannot keep.
+ */
+export async function getPacksUntilLegendary() {
+  const { data, error } = await createAdminClient().rpc("packs_until_legendary", {
+    p_user_id: await getUserId(),
+  });
+  return error ? null : (data as number);
 }
 
 export async function getQuests() {

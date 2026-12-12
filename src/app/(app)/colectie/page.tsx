@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { CardViewer } from "@/components/card-viewer";
 import { EmptyState } from "@/components/empty-state";
-import { GameCard, MissingCard } from "@/components/game-card";
+import { MissingCard } from "@/components/game-card";
 import { PageTransition } from "@/components/page-transition";
 import { ProgressBar } from "@/components/progress-bar";
 import { CollectionSkeleton } from "@/components/skeleton";
@@ -62,15 +63,16 @@ async function Collection() {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {cards.map((card) =>
               card.serials.length > 0 ? (
-                <GameCard
+                <CardViewer
                   key={card.id}
-                  title={card.title}
-                  artistName={artist.name}
-                  color={artist.color}
-                  rarity={card.rarity}
-                  serial={card.serials[0]}
-                  maxSupply={card.max_supply}
-                  copies={card.serials.length}
+                  card={{
+                    title: card.title,
+                    artistName: artist.name,
+                    color: artist.color,
+                    rarity: card.rarity,
+                    maxSupply: card.max_supply,
+                  }}
+                  serials={card.serials}
                 />
               ) : (
                 <MissingCard

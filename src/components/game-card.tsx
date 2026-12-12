@@ -1,3 +1,4 @@
+import { CardArt, hasArt } from "@/components/card-art";
 import { Logo } from "@/components/logo";
 import { Tilt } from "@/components/tilt";
 import { glow } from "@/lib/glow";
@@ -71,15 +72,22 @@ export function GameCard({
         <div
           className={faceClass}
           style={{
-            backgroundImage: `linear-gradient(to top, var(--color-background) 12%, transparent 58%), radial-gradient(100% 70% at 80% 0%, color-mix(in oklab, ${color} 60%, white), transparent 70%), linear-gradient(155deg, ${color}, color-mix(in oklab, ${color} 30%, var(--color-background)))`,
+            backgroundImage: `radial-gradient(100% 70% at 80% 0%, color-mix(in oklab, ${color} 60%, white), transparent 70%), linear-gradient(155deg, ${color}, color-mix(in oklab, ${color} 30%, var(--color-background)))`,
           }}
         >
-          <span
+          <CardArt title={title} color={color} />
+          {!hasArt(title) && (
+            <span
+              aria-hidden
+              className="absolute inset-x-0 top-[14%] -z-10 text-center font-display text-[62cqw] leading-none font-extrabold tracking-tighter text-white opacity-30"
+            >
+              {getInitials(artistName)}
+            </span>
+          )}
+          <div
             aria-hidden
-            className="absolute inset-x-0 top-[14%] -z-10 text-center font-display text-[62cqw] leading-none font-extrabold tracking-tighter text-white opacity-30"
-          >
-            {getInitials(artistName)}
-          </span>
+            className="absolute inset-0 -z-10 bg-linear-to-t from-background from-12% to-transparent to-50%"
+          />
           {isHolo && (
             <>
               <div aria-hidden className="card-holo absolute inset-0" />

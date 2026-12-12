@@ -200,6 +200,7 @@ export function QuestCard({ quest, artist, isDone }: QuestCardProps) {
                   autoCapitalize="characters"
                   aria-label="Codul de la concert"
                   placeholder="sau scrie codul"
+                  maxLength={6}
                   className="field min-w-0 flex-1"
                 />
                 <button

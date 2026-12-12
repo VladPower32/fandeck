@@ -10,7 +10,13 @@ import { PackOpener } from "@/components/pack-opener";
 import { PageTransition } from "@/components/page-transition";
 import { ProgressBar } from "@/components/progress-bar";
 import { HomeSkeleton } from "@/components/skeleton";
-import { getArtists, getPacks, getProfile, getQuests } from "@/lib/data";
+import {
+  getArtists,
+  getPacks,
+  getPacksUntilLegendary,
+  getProfile,
+  getQuests,
+} from "@/lib/data";
 import { count, days, points } from "@/lib/format";
 import { glow } from "@/lib/glow";
 import { isDemoAccount } from "@/lib/session";
@@ -38,11 +44,12 @@ export default function HomePage() {
 }
 
 async function HomeContent() {
-  const [profile, packs, artists, quests, isDemo] = await Promise.all([
+  const [profile, packs, artists, quests, untilLegendary, isDemo] = await Promise.all([
     getProfile(),
     getPacks(),
     getArtists(),
     getQuests(),
+    getPacksUntilLegendary(),
     isDemoAccount(),
   ]);
 
@@ -61,6 +68,9 @@ async function HomeContent() {
 
       <section id="pachete" className="mt-section flex flex-col gap-4">
         <h2 className="text-3xl">Magazin de pachete</h2>
+        {untilLegendary !== null && (
+          <LegendaryCountdown packsLeft={untilLegendary} />
+        )}
         {packs.length === 0 && (
           <EmptyState
             title="Niciun pachet acum"
@@ -143,6 +153,37 @@ function StreakCard({ profile }: { profile: Profile }) {
         <p className="mt-3 text-sm text-muted">{message}</p>
       </div>
     </section>
+  );
+}
+
+const PACKS_PER_LEGENDARY = 10; // as in packs_until_legendary in schema.sql
+
+/** The drop rates, as in open_pack in schema.sql, and the guarantee on top of them. */
+function LegendaryCountdown({ packsLeft }: { packsLeft: number }) {
+  return (
+    <div className="panel p-card" style={glow("var(--color-rarity-legendary)")}>
+      <p className="font-semibold">
+        {packsLeft === 1 ? (
+          <span className="text-glow">
+            Următorul pachet are sigur un Legendary!
+          </span>
+        ) : (
+          <>
+            <span className="text-glow">Legendary garantat</span> în cel mult{" "}
+            {count(packsLeft, "pachet", "pachete")}
+          </>
+        )}
+      </p>
+      <div className="mt-3">
+        <ProgressBar
+          value={PACKS_PER_LEGENDARY - packsLeft + 1}
+          max={PACKS_PER_LEGENDARY}
+        />
+      </div>
+      <p className="mt-2 text-sm text-muted">
+        Șanse pe card: Common 70%, Rare 20%, Epic 8%, Legendary 2%
+      </p>
+    </div>
   );
 }
 

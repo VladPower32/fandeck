@@ -1,41 +1,72 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { CodeCountdown } from "@/components/code-countdown";
+import { NoDashboardAccess } from "@/components/no-dashboard-access";
 import { QrCode } from "@/components/qr-code";
+import { getCheckinCode } from "@/lib/checkin-code";
+import { getArtists } from "@/lib/data";
+import { glow } from "@/lib/glow";
+import { canViewDashboards } from "@/lib/session";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const metadata: Metadata = { title: "Check-in" };
 
-const MAX_CODE_LENGTH = 64;
-
-/** Full-screen check-in code, for a laptop or a screen at the venue. */
+/**
+ * Full-screen check-in code for a screen at the venue, opened with the concert's
+ * permanent code. Only for accounts with dashboard access: whoever sees this page
+ * can check in from anywhere.
+ */
 export default function QrPage({ params }: PageProps<"/qr/[code]">) {
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-[3vmin] p-[3vmin] text-center">
-      <h1 className="text-[clamp(2rem,7vmin,5rem)]">
-        Check-in la concert
-      </h1>
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-[2.5vmin] p-[3vmin] text-center">
       <Suspense
-        fallback={<div className="size-[58vmin] rounded-card bg-white" />}
+        fallback={<div className="skeleton size-[58vmin] rounded-card" />}
       >
-        <QrContent params={params} />
+        <Checkin params={params} />
       </Suspense>
-      <p className="text-[clamp(1rem,2.6vmin,1.75rem)] text-muted">
-        Deschide FanDeck → Quests → Scanează codul QR
-      </p>
     </main>
   );
 }
 
-async function QrContent({ params }: Pick<PageProps<"/qr/[code]">, "params">) {
-  const code = decodeURIComponent((await params).code);
-  if (code.length > MAX_CODE_LENGTH) notFound();
+async function Checkin({ params }: Pick<PageProps<"/qr/[code]">, "params">) {
+  if (!(await canViewDashboards())) {
+    return (
+      <div>
+        <NoDashboardAccess />
+      </div>
+    );
+  }
+
+  const permanentCode = decodeURIComponent((await params).code).toUpperCase();
+  const { data: quest, error } = await createAdminClient()
+    .from("quests")
+    .select("id, artist_id")
+    .eq("type", "concert_checkin")
+    .eq("checkin_code", permanentCode)
+    .maybeSingle<{ id: string; artist_id: string | null }>();
+  if (error) throw new Error(error.message);
+  if (!quest) notFound();
+
+  const artist = (await getArtists()).find(({ id }) => id === quest.artist_id);
+  const { code, msLeft, periodMs } = getCheckinCode(quest.id);
 
   return (
-    <>
-      <QrCode code={code} className="glow-strong size-[58vmin] rounded-card" />
-      <p className="font-mono text-[clamp(1.5rem,5vmin,3.5rem)] font-bold break-all text-accent">
+    <div
+      className="flex flex-col items-center gap-[2.5vmin]"
+      style={artist && glow(artist.color)}
+    >
+      <h1 className="text-[clamp(1.75rem,6.5vmin,5rem)]">
+        Check-in <span className="text-glow">{artist?.name}</span>
+      </h1>
+      <QrCode code={code} className="glow-strong size-[56vmin] rounded-card" />
+      <p className="font-mono text-[clamp(1.75rem,6vmin,4rem)] leading-none font-bold tracking-[0.15em] text-glow">
         {code}
       </p>
-    </>
+      <CodeCountdown code={code} msLeft={msLeft} periodMs={periodMs} />
+      <p className="text-[clamp(1rem,2.6vmin,1.75rem)] text-muted">
+        Deschide FanDeck → Quests → Scanează codul QR
+      </p>
+    </div>
   );
 }

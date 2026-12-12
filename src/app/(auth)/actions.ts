@@ -1,15 +1,15 @@
 "use server";
 
 import type { AuthError } from "@supabase/supabase-js";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { DEMO_SIGNUP_CODE } from "@/lib/demo";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 
 export type AuthFormState = {
   email?: string;
   error?: string;
-  message?: string;
 };
 
 const NOT_CONFIGURED =
@@ -68,21 +68,22 @@ export async function signup(
   }
   if (!getSupabaseConfig()) return { email, error: NOT_CONFIGURED };
 
-  const origin = (await headers()).get("origin");
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.signUp({
+  const code = String(formData.get("code") ?? "").trim().toLowerCase();
+  if (code !== DEMO_SIGNUP_CODE) {
+    return { email, error: "Codul nu este corect." };
+  }
+
+  // Created as already confirmed, since the demo code replaces the email.
+  const { error } = await createAdminClient().auth.admin.createUser({
     email,
     password,
-    options: origin ? { emailRedirectTo: `${origin}/auth/confirm` } : undefined,
+    email_confirm: true,
   });
   if (error) return { email, error: toMessage(error) };
 
-  // No session means the Supabase project requires email confirmation.
-  if (!data.session) {
-    return {
-      message: `Ți-am trimis un link de confirmare la ${email}. Deschide-l ca să îți activezi contul.`,
-    };
-  }
+  const supabase = await createClient();
+  const signIn = await supabase.auth.signInWithPassword({ email, password });
+  if (signIn.error) return { email, error: toMessage(signIn.error) };
 
   redirect("/");
 }
