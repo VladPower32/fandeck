@@ -55,15 +55,12 @@ export function CardViewer({ card, serials }: CardViewerProps) {
         style={glow(card.color)}
       >
         {isOpen && (
-          <div className="stage flex min-h-full flex-col items-center justify-center gap-5 px-6 py-6">
+          <div className="poster flex min-h-full flex-col items-center justify-center gap-5 px-6 py-6">
             <div className="w-[min(18rem,46dvh)] motion-safe:animate-rise">
               <GameCard {...shown} />
             </div>
             <div className="w-full max-w-sm text-center motion-safe:animate-rise [animation-delay:100ms]">
-              <p
-                className="text-sm font-semibold text-glow"
-                style={glow(RARITY_STYLE[card.rarity].color)}
-              >
+              <p className="text-sm font-semibold">
                 {RARITY_STYLE[card.rarity].label}
                 {card.maxSupply !== null &&
                   ` · doar ${count(card.maxSupply, "exemplar", "exemplare")}`}

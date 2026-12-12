@@ -90,7 +90,7 @@ export function PackReveal({
 
   return (
     <div
-      className="stage relative isolate flex h-full flex-col items-center justify-center overflow-hidden px-6 py-6"
+      className={`poster relative isolate flex h-full flex-col items-center justify-center overflow-hidden px-6 py-6 transition-colors duration-500 ${isDark ? "night" : ""}`}
       style={glow(card ? card.color : packColor)}
     >
       {/* A legendary card turns the lights off. */}
@@ -120,7 +120,7 @@ export function PackReveal({
           <div className="mb-4 flex h-8 items-center">
             {card.sparks > 0 && phase === "up" ? (
               <motion.p
-                className="rounded-full bg-accent px-3.5 py-1 text-sm font-bold text-background"
+                className="rounded-full bg-white px-3.5 py-1 text-sm font-bold text-black"
                 initial={{ scale: 0.5, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 transition={{ type: "spring", stiffness: 400, damping: 16 }}
@@ -243,7 +243,9 @@ function RevealedCard({
           animate={
             isSpecial && phase === "charging" ? CHARGE : { rotate: 0, scale: 1 }
           }
-          transition={{ duration: phase === "charging" ? chargeMs / 1000 : 0.3 }}
+          transition={{
+            duration: phase === "charging" ? chargeMs / 1000 : 0.3,
+          }}
         >
           <motion.div
             className="relative transform-3d"
@@ -264,7 +266,7 @@ function RevealedCard({
       {isSpecial && isFaceUp && (
         <motion.p
           aria-hidden
-          className={`absolute inset-x-0 top-full z-10 mt-3 flex justify-center font-display font-extrabold tracking-tighter text-(--glow) uppercase drop-shadow-[0_2px_6px_#000] ${isLegendary ? "text-5xl" : "text-4xl"}`}
+          className={`absolute inset-x-0 top-full z-10 mt-3 flex justify-center font-display font-extrabold tracking-tighter uppercase ${isLegendary ? "text-6xl text-(--glow)" : "text-5xl"}`}
           initial={{ scale: 2.5, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ duration: 0.5, delay: 0.35, ease: "easeOut" }}

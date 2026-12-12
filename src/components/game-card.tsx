@@ -1,5 +1,4 @@
 import { CardArt, hasArt } from "@/components/card-art";
-import { Logo } from "@/components/logo";
 import { Tilt } from "@/components/tilt";
 import { glow } from "@/lib/glow";
 import type { CardLook } from "@/lib/types";
@@ -33,11 +32,11 @@ function RarityBadge({ rarity }: { rarity: CardLook }) {
   const { label, color } = RARITY_STYLE[rarity];
   return (
     <span
-      className="flex items-center gap-1.5 rounded-full bg-background/80 px-2 py-0.5 text-[max(0.6875rem,5.5cqw)] font-semibold"
+      className="flex items-center gap-1.5 rounded-full bg-white px-2 py-0.5 text-[max(0.6875rem,5.5cqw)] font-semibold text-black"
       style={glow(color)}
     >
-      <span className="size-1.5 rounded-full bg-(--glow) shadow-[0_0_8px_1px_var(--glow)]" />
-      <span className="text-glow">{label}</span>
+      <span className="size-1.5 rounded-full bg-(--glow)" />
+      {label}
     </span>
   );
 }
@@ -74,7 +73,7 @@ export function GameCard({
         <div
           className={faceClass}
           style={{
-            backgroundImage: `radial-gradient(100% 70% at 80% 0%, color-mix(in oklab, ${color} 60%, white), transparent 70%), linear-gradient(155deg, ${color}, color-mix(in oklab, ${color} 30%, var(--color-background)))`,
+            backgroundImage: `radial-gradient(100% 70% at 80% 0%, color-mix(in oklab, ${color} 60%, white), transparent 70%), linear-gradient(155deg, ${color}, color-mix(in oklab, ${color} 45%, black))`,
           }}
         >
           <CardArt title={title} color={color} />
@@ -88,7 +87,11 @@ export function GameCard({
           )}
           <div
             aria-hidden
-            className="absolute inset-0 -z-10 bg-linear-to-t from-background from-12% to-transparent to-50%"
+            className="absolute inset-0 -z-10"
+            style={{
+              // Dark enough for white text, but still the artist's colour
+              backgroundImage: `linear-gradient(to top, color-mix(in oklab, ${color} 45%, black) 14%, transparent 50%)`,
+            }}
           />
           {isHolo && (
             <>
@@ -114,7 +117,7 @@ export function GameCard({
           <div className="relative flex items-start justify-between gap-2">
             <RarityBadge rarity={rarity} />
             {copies > 1 && (
-              <span className="rounded-full bg-background/80 px-2 py-0.5 text-[max(0.6875rem,5.5cqw)] font-semibold">
+              <span className="rounded-full bg-white px-2 py-0.5 text-[max(0.6875rem,5.5cqw)] font-semibold text-black">
                 ×{copies}
               </span>
             )}
@@ -204,14 +207,13 @@ export function MissingCard({
 /** The side that shows before a card is turned over. */
 export function CardBack() {
   return (
-    <div
-      aria-hidden
-      className={`${frameClass} bg-linear-to-br from-border to-surface`}
-    >
+    <div aria-hidden className={`${frameClass} bg-white`}>
       <div
-        className={`${faceClass} items-center justify-center! bg-[repeating-linear-gradient(45deg,transparent_0_7px,#ffffff08_7px_8px),radial-gradient(circle_at_50%_45%,color-mix(in_oklab,var(--color-accent)_22%,var(--color-surface)),var(--color-background)_70%)]`}
+        className={`${faceClass} items-center justify-center! bg-card-back bg-[repeating-linear-gradient(45deg,transparent_0_7px,#ffffff1f_7px_8px)]`}
       >
-        <Logo className="text-[17cqw]" />
+        <span className="font-display text-[24cqw] font-black tracking-tight text-white">
+          FanDeck
+        </span>
       </div>
     </div>
   );

@@ -15,7 +15,14 @@ const HEIGHT = 1350;
 const CARD = { x: 230, y: 250, width: 620, height: 868 };
 const FRAME = 22;
 const INK = "#111318"; // on the poster
-const NIGHT = "#0a0a0f"; // inside the card, which is dark on every page
+
+/** The artist's colour, dark enough for white text. */
+function darken(hex: string) {
+  const channels = [1, 3, 5].map((i) =>
+    Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.4),
+  );
+  return `rgb(${channels.join(" ")})`;
+}
 
 /** The card's drawing as an image, copied from the SVG that is already on the page. */
 async function loadArt(svg: SVGSVGElement, width: number, height: number) {
@@ -94,7 +101,6 @@ async function drawCard(card: ShareableCard, svg: SVGSVGElement | null) {
   const frame = context.createLinearGradient(x, y, x + width, y + height);
   frame.addColorStop(0, "#fff");
   frame.addColorStop(0.3, rarityColor);
-  frame.addColorStop(0.75, NIGHT);
   frame.addColorStop(1, rarityColor);
   context.save();
   context.shadowColor = "rgb(17 19 24 / 55%)";
@@ -129,7 +135,7 @@ async function drawCard(card: ShareableCard, svg: SVGSVGElement | null) {
     0,
     face.y,
   );
-  shade.addColorStop(0.12, NIGHT);
+  shade.addColorStop(0.14, darken(card.color));
   shade.addColorStop(0.5, "transparent");
   context.fillStyle = shade;
   context.fillRect(face.x, face.y, face.width, face.height);

@@ -101,7 +101,7 @@ export function MissingCardSlot({
           style={glow(card.color)}
         >
           {isOpen && (
-            <div className="stage flex min-h-full flex-col items-center justify-center gap-6 px-6 py-6">
+            <div className="poster flex min-h-full flex-col items-center justify-center gap-6 px-6 py-6">
               {serial === undefined ? (
                 <div className="w-[min(16rem,42dvh)]">
                   <MissingCard {...card} />

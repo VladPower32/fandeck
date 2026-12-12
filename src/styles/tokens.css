@@ -20,6 +20,7 @@
   /* The app's own light, for everything that does not belong to an artist */
   --color-accent: #c8320e;
   --color-flame: #ff7a1a;
+  --color-card-back: #c8320e;
   --color-pack: #7c5cff; /* packs that are not tied to an artist */
 
   /* Rarity */
@@ -71,10 +72,9 @@
   --glow: var(--color-accent);
 }
 
-/* Where cards are shown: dark, so that their own colours and holograms stand out. */
+/* White on dark: the text printed on cards, the QR screen, a Legendary's reveal. */
 .night,
-.card-frame,
-dialog {
+.card-frame {
   color-scheme: dark;
   --color-background: #0a0a0f;
   --color-surface: #15151d;
@@ -94,6 +94,7 @@ dialog {
 .poster {
   background: color-mix(in oklab, var(--glow) 78%, white);
   --color-muted: var(--color-foreground);
+  --color-danger: var(--color-foreground);
   --bar: var(--color-foreground);
   --track: color-mix(in oklab, var(--color-foreground) 20%, transparent);
 }
