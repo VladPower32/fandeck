@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { DemoPoints } from "@/components/demo-points";
 import { PackArt } from "@/components/pack-art";
 import { PackOpener } from "@/components/pack-opener";
 import { Skeleton } from "@/components/skeleton";
 import { getArtists, getPacks, getProfile } from "@/lib/data";
 import { count, days, points } from "@/lib/format";
 import { glow } from "@/lib/glow";
+import { isDemoAccount } from "@/lib/session";
 
 const DEFAULT_PACK_COLOR = "var(--color-pack)"; // packs that are not tied to an artist
 
@@ -24,10 +26,11 @@ export default function HomePage() {
 }
 
 async function HomeContent() {
-  const [profile, packs, artists] = await Promise.all([
+  const [profile, packs, artists, isDemo] = await Promise.all([
     getProfile(),
     getPacks(),
     getArtists(),
+    isDemoAccount(),
   ]);
 
   return (
@@ -103,6 +106,8 @@ async function HomeContent() {
           );
         })}
       </section>
+
+      {isDemo && <DemoPoints />}
     </div>
   );
 }

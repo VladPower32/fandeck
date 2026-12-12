@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getUserId } from "@/lib/session";
+import { DEMO_POINTS } from "@/lib/demo";
+import { getUserId, isDemoAccount } from "@/lib/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Artist, OpenedCard, Rarity } from "@/lib/types";
 import { createWatchToken, readWatchToken } from "@/lib/watch-token";
@@ -84,6 +85,36 @@ export async function openPack(
       };
     }),
   };
+}
+
+/** Refills the demo account between rehearsals. Refused for everyone else. */
+export async function addDemoPoints(): Promise<ActionResult<null>> {
+  if (!(await isDemoAccount())) {
+    return { ok: false, error: "Doar contul demo poate face asta." };
+  }
+
+  const userId = await getUserId();
+  const supabase = createAdminClient();
+  const profile = await supabase
+    .from("profiles")
+    .select("points")
+    .eq("id", userId)
+    .single<{ points: number }>();
+  if (profile.error) return fail(profile.error.message);
+
+  // Only writes if the balance is still the one just read, so that a pack opened at
+  // the same moment is never refunded.
+  const { data, error } = await supabase
+    .from("profiles")
+    .update({ points: profile.data.points + DEMO_POINTS })
+    .eq("id", userId)
+    .eq("points", profile.data.points)
+    .select("id");
+  if (error) return fail(error.message);
+  if (data.length === 0) return fail("demo_points_conflict");
+
+  revalidatePath("/", "layout");
+  return { ok: true, data: null };
 }
 
 /** The code is not returned: the refreshed rewards page shows it. */

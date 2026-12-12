@@ -4,13 +4,24 @@ import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
-/** Id of the signed-in fan, from the verified token. Redirects guests to login. */
-export const getUserId = cache(async () => {
+const DEMO_EMAIL = "demo@fandeck.test"; // the account prepared by supabase/seed.sql
+
+const getClaims = cache(async () => {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   if (!data) redirect("/login");
-  return data.claims.sub;
+  return data.claims;
 });
+
+/** Id of the signed-in fan, from the verified token. Redirects guests to login. */
+export async function getUserId() {
+  return (await getClaims()).sub;
+}
+
+/** Whether this is the demo account, which may give itself points. */
+export async function isDemoAccount() {
+  return (await getClaims()).email === DEMO_EMAIL;
+}
 
 /**
  * Whether the signed-in user may see the artist dashboards. The flag lives in
