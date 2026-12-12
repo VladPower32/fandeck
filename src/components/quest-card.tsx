@@ -14,6 +14,7 @@ import { TicketLink } from "@/components/ticket-link";
 import type { Concert } from "@/lib/concerts";
 import { days, points } from "@/lib/format";
 import { glow } from "@/lib/glow";
+import { locate, type Position } from "@/lib/location";
 import { shareCollection } from "@/lib/share-collection";
 import type { Artist, Quest } from "@/lib/types";
 
@@ -47,6 +48,7 @@ export function QuestCard({
   const [isScanning, setIsScanning] = useState(false);
   const [reward, setReward] = useState<QuestReward>();
   const [error, setError] = useState<string>();
+  const [isLocating, setIsLocating] = useState(false);
   const [isPending, startTransition] = useTransition();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const isTapped = useRef(false);
@@ -73,7 +75,22 @@ export function QuestCard({
   }
 
   function checkIn(code: string) {
-    submit(() => completeQuest(quest.id, code));
+    submit(async () => {
+      const result = await completeQuest(quest.id, code);
+      if (result.ok || !("needsLocation" in result)) return result;
+
+      // This concert also asks fans to be at the venue.
+      let position: Position;
+      setIsLocating(true);
+      try {
+        position = await locate();
+      } catch (reason) {
+        return { ok: false, error: (reason as Error).message };
+      } finally {
+        setIsLocating(false);
+      }
+      return completeQuest(quest.id, code, position);
+    });
   }
 
   const title = artist ? `Concert ${artist.name}` : quest.title;
@@ -243,6 +260,13 @@ export function QuestCard({
                 </button>
               </form>
             </>
+          )}
+
+          {isLocating && (
+            <p role="status" className="text-sm text-muted">
+              Verificăm că ești la concert. Permite accesul la locație. Nu o
+              salvăm.
+            </p>
           )}
 
           {quest.type === "daily_login" && (

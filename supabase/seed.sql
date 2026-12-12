@@ -28,7 +28,7 @@ $$;
 truncate
   public.trade_offers, public.reward_redemptions, public.user_cards, public.pack_openings,
   public.quest_completions, public.favorite_artists, public.artist_news,
-  public.artist_referrals, public.ticket_clicks, public.concerts, public.rewards, public.quests, public.packs,
+  public.artist_referrals, public.ticket_clicks, public.concert_locations, public.concerts, public.rewards, public.quests, public.packs,
   public.cards, public.artists;
 
 delete from auth.users where email like 'sim\_fan\_%@sim.fandeck.test';

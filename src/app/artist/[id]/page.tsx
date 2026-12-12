@@ -121,6 +121,7 @@ async function Dashboard({
           <ManageConcerts
             artistId={dashboard.artist.id}
             concerts={dashboard.concerts}
+            locatedIds={dashboard.locatedIds}
           />
         </section>
       )}

@@ -4,7 +4,9 @@ import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { DEMO_POINTS } from "@/lib/demo";
 import { isCheckinCodeValid } from "@/lib/checkin-code";
+import { getConcerts } from "@/lib/concerts";
 import { toSource } from "@/lib/invites";
+import { isAtVenue, isPosition, type Position } from "@/lib/location";
 import { getUserId, isDemoAccount } from "@/lib/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseUsername, USERNAME_HINT } from "@/lib/username";
@@ -12,6 +14,10 @@ import type { Artist, OpenedCard, Rarity } from "@/lib/types";
 
 export type ActionResult<T> =
   { ok: true; data: T } | { ok: false; error: string };
+
+/** needsLocation: the code is right, but send the fan's position too. */
+export type CheckinResult =
+  ActionResult<QuestReward> | { ok: false; error: string; needsLocation: true };
 
 export type SpecialCard = { title: string; serial: number };
 
@@ -205,10 +211,44 @@ async function runCompleteQuest(
   return { ok: true, data: data as QuestReward };
 }
 
+/**
+ * Refuses a check-in from elsewhere, at concerts whose location is saved. The fan's
+ * position is only compared here and never stored.
+ */
+async function checkLocation(artistId: string, position: unknown) {
+  const concert = (await getConcerts())?.find(
+    ({ artist_id, isOpen }) => isOpen && artist_id === artistId,
+  );
+  if (!concert) return null; // complete_quest says that there is no concert
+  const venue = await createAdminClient()
+    .from("concert_locations")
+    .select("latitude, longitude")
+    .eq("concert_id", concert.id)
+    .maybeSingle<{ latitude: number; longitude: number }>();
+  // PGRST205: the table is missing until supabase/upgrade.sql has run.
+  if (venue.error?.code === "PGRST205") return null;
+  if (venue.error) return fail(venue.error.message);
+  if (!venue.data) return null;
+
+  if (!isPosition(position)) {
+    return {
+      ok: false as const,
+      error: "Avem nevoie de locație ca să vedem că ești la concert.",
+      needsLocation: true as const,
+    };
+  }
+  if (isAtVenue(position, venue.data)) return null;
+  return {
+    ok: false as const,
+    error: `Nu pari să fii la ${concert.venue}. Dacă ești acolo, mergi mai aproape de intrare și încearcă din nou.`,
+  };
+}
+
 export async function completeQuest(
   questId: string,
   checkinCode?: string,
-): Promise<ActionResult<QuestReward>> {
+  position?: Position,
+): Promise<CheckinResult> {
   if (checkinCode === undefined) return runCompleteQuest(questId);
 
   // Fans send the code that is on the venue's screen right now. Only then does the
@@ -221,10 +261,13 @@ export async function completeQuest(
   }
   const quest = await createAdminClient()
     .from("quests")
-    .select("checkin_code")
+    .select("checkin_code, artist_id")
     .eq("id", questId)
-    .single<{ checkin_code: string | null }>();
+    .single<{ checkin_code: string | null; artist_id: string }>();
   if (quest.error) return fail(quest.error.message);
+
+  const refusal = await checkLocation(quest.data.artist_id, position);
+  if (refusal) return refusal;
   return runCompleteQuest(questId, quest.data.checkin_code ?? undefined);
 }
 

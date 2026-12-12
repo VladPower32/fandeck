@@ -182,6 +182,14 @@ create table public.concerts (
 create unique index if not exists concerts_artist_day_idx
 on public.concerts (artist_id, ((starts_at at time zone 'Europe/Bucharest')::date));
 
+-- Where a concert is, saved from the dashboard while at the venue. Fans then have to be
+-- there to check in. Kept apart from concerts, because browsers may not read it.
+create table public.concert_locations (
+  concert_id uuid primary key references public.concerts (id) on delete cascade,
+  latitude double precision not null check (latitude between -90 and 90),
+  longitude double precision not null check (longitude between -180 and 180)
+);
+
 -- Fans who opened a concert's ticket page, once per concert. Whether they bought a ticket
 -- is known only to the shop.
 create table public.ticket_clicks (
@@ -978,6 +986,7 @@ alter table public.artist_news enable row level security;
 alter table public.artist_referrals enable row level security;
 alter table public.concerts enable row level security;
 alter table public.ticket_clicks enable row level security;
+alter table public.concert_locations enable row level security;
 
 -- Supabase may grant broad defaults on new objects; start from nothing.
 revoke all on
@@ -985,14 +994,15 @@ revoke all on
   public.user_cards, public.quests, public.quest_completions, public.rewards,
   public.reward_redemptions, public.trade_offers, public.favorite_artists,
   public.artist_news, public.artist_referrals, public.concerts, public.ticket_clicks,
-  public.artist_stats
+  public.concert_locations, public.artist_stats
 from public, anon, authenticated;
 
 grant select, insert, update, delete on
   public.profiles, public.artists, public.cards, public.packs, public.pack_openings,
   public.user_cards, public.quests, public.quest_completions, public.rewards,
   public.reward_redemptions, public.trade_offers, public.favorite_artists,
-  public.artist_news, public.artist_referrals, public.concerts, public.ticket_clicks
+  public.artist_news, public.artist_referrals, public.concerts, public.ticket_clicks,
+  public.concert_locations
 to service_role;
 grant select on public.artist_stats to service_role;
 

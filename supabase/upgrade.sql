@@ -18,6 +18,7 @@
 --     check in on the day of a concert, once. They can have a link to buy tickets.
 -- 12. The seat upgrade becomes an upgrade to the Golden Circle.
 -- 13. The dashboard counts the fans who open a concert's ticket page.
+-- 14. A concert can have a location, and then fans must be there to check in.
 
 begin;
 
@@ -104,6 +105,14 @@ add column if not exists ticket_url text check (ticket_url ~ '^https://');
 create unique index if not exists concerts_artist_day_idx
 on public.concerts (artist_id, ((starts_at at time zone 'Europe/Bucharest')::date));
 
+-- Where a concert is, saved from the dashboard while at the venue. Fans then have to be
+-- there to check in. Kept apart from concerts, because browsers may not read it.
+create table if not exists public.concert_locations (
+  concert_id uuid primary key references public.concerts (id) on delete cascade,
+  latitude double precision not null check (latitude between -90 and 90),
+  longitude double precision not null check (longitude between -180 and 180)
+);
+
 -- Fans who opened a concert's ticket page, once per concert. Whether they bought a ticket
 -- is known only to the shop.
 create table if not exists public.ticket_clicks (
@@ -132,6 +141,9 @@ alter table public.concerts enable row level security;
 alter table public.ticket_clicks enable row level security;
 revoke all on public.ticket_clicks from public, anon, authenticated;
 grant select, insert, update, delete on public.ticket_clicks to service_role;
+alter table public.concert_locations enable row level security;
+revoke all on public.concert_locations from public, anon, authenticated;
+grant select, insert, update, delete on public.concert_locations to service_role;
 revoke all on public.concerts from public, anon, authenticated;
 grant select, insert, update, delete on public.concerts to service_role;
 grant select on public.concerts to anon, authenticated;

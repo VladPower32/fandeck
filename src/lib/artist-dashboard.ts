@@ -55,6 +55,16 @@ async function getTicketResults(artistId: string) {
   };
 }
 
+/** The concerts that have a location, or null until supabase/upgrade.sql has run. */
+async function getLocatedConcerts(concertIds: string[]) {
+  const { data, error } = await createAdminClient()
+    .from("concert_locations")
+    .select("concert_id")
+    .in("concert_id", concertIds)
+    .overrideTypes<{ concert_id: string }[], { merge: false }>();
+  return error ? null : data.map(({ concert_id }) => concert_id);
+}
+
 /** All rows of a query, which Supabase only returns one page at a time. */
 async function readAll<T>(
   readPage: (
@@ -199,6 +209,8 @@ export async function getArtistDashboard(artistId: string) {
     if (entry) entry.checkins += 1;
   }
 
+  const concerts =
+    (await getConcerts())?.filter((c) => c.artist_id === artistId) ?? null;
   const totals = unwrap(stats);
   return {
     artist,
@@ -209,8 +221,8 @@ export async function getArtistDashboard(artistId: string) {
     concertCheckins: totals.concert_checkins,
     topFans: (ranking ?? []).filter(({ place }) => place <= TOP_FANS),
     news: news.error ? null : news.data,
-    concerts:
-      (await getConcerts())?.filter((c) => c.artist_id === artistId) ?? null,
+    concerts,
+    locatedIds: await getLocatedConcerts((concerts ?? []).map(({ id }) => id)),
     tickets: await getTicketResults(artistId),
     invite: invite.error ? null : { slug: invite.data.slug, fans: invited },
     activity: [...activity.values()],

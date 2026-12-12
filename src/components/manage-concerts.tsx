@@ -1,20 +1,36 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { addConcert, deleteConcert } from "@/app/artist/actions";
+import {
+  addConcert,
+  deleteConcert,
+  setConcertLocation,
+} from "@/app/artist/actions";
 import type { Concert } from "@/lib/concerts";
+import { locate } from "@/lib/location";
 
 /** Adds and removes the artist's concerts, which fans see in the app. */
 export function ManageConcerts({
   artistId,
   concerts,
+  locatedIds,
 }: {
   artistId: string;
   concerts: Concert[];
+  /** Concerts where fans must be at the venue to check in; null when not supported. */
+  locatedIds: string[] | null;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string>();
+
+  async function saveLocation(concertId: string) {
+    try {
+      return await setConcertLocation(concertId, await locate());
+    } catch (reason) {
+      return { ok: false as const, error: (reason as Error).message };
+    }
+  }
 
   function run(
     action: () => ReturnType<typeof deleteConcert>,
@@ -111,6 +127,24 @@ export function ManageConcerts({
                   {when}
                   {!ticket_url && ", fără link de bilete"}
                 </span>
+                {locatedIds && (
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() =>
+                      run(() =>
+                        locatedIds.includes(id)
+                          ? setConcertLocation(id, null)
+                          : saveLocation(id),
+                      )
+                    }
+                    className="min-h-11 text-left font-medium text-glow"
+                  >
+                    {locatedIds.includes(id)
+                      ? "Check-in doar la sală. Scoate locația"
+                      : "Ești la sală? Folosește locația mea"}
+                  </button>
+                )}
               </span>
               <button
                 type="button"

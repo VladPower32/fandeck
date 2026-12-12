@@ -4,6 +4,11 @@ import { revalidatePath } from "next/cache";
 import type { ActionResult } from "@/app/(app)/actions";
 import { getArtists } from "@/lib/data";
 import { parseRomanianTime } from "@/lib/day";
+import {
+  isPosition,
+  type Position,
+  VENUE_ACCURACY_METERS,
+} from "@/lib/location";
 import { DROP } from "@/lib/drops";
 import { NEWS_KINDS, NEWS_TITLE_LENGTH } from "@/lib/news";
 import { canViewDashboards } from "@/lib/session";
@@ -127,6 +132,37 @@ export async function addConcert(
     return { ok: false, error: FAILED };
   }
   revalidatePath("/", "layout");
+  return { ok: true, data: null };
+}
+
+/** Saves where the concert is, or with null stops asking fans to be there. */
+export async function setConcertLocation(
+  concertId: string,
+  position: Position | null,
+): Promise<ActionResult<null>> {
+  if (!(await canViewDashboards())) return { ok: false, error: NO_PERMISSION };
+  if (position && !isPosition(position)) return { ok: false, error: FAILED };
+  if (position && position.accuracy > VENUE_ACCURACY_METERS) {
+    return {
+      ok: false,
+      error:
+        "Locația nu e destul de precisă. Deschide dashboardul de pe telefon, la sală.",
+    };
+  }
+
+  const locations = createAdminClient().from("concert_locations");
+  const { error } = position
+    ? await locations.upsert({
+        concert_id: concertId,
+        latitude: position.latitude,
+        longitude: position.longitude,
+      })
+    : await locations.delete().eq("concert_id", concertId);
+  if (error) {
+    console.error("Saving a concert location failed:", error.message);
+    return { ok: false, error: FAILED };
+  }
+  revalidatePath("/artist", "layout");
   return { ok: true, data: null };
 }
 
