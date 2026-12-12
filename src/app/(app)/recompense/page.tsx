@@ -63,7 +63,7 @@ async function Rewards({ searchParams }: Props) {
   const rewards = all.filter((reward) => reward.artist_id === artist.id);
   const attended = concerts.get(artist.id) ?? 0;
   const next = rewards.find((reward) => reward.concertsNeeded > attended);
-  const waiting = all.filter((r) => r.isUnlocked && !r.isUsed && r.stock > 0);
+  const waiting = all.filter((r) => r.isUnlocked && !r.code && r.stock > 0);
 
   return (
     <>
