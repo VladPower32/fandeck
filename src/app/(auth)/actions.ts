@@ -7,6 +7,7 @@ import { invitePath, toSource } from "@/lib/invites";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
+import { parseUsername, USERNAME_HINT } from "@/lib/username";
 
 export type AuthFormState = {
   email?: string;
@@ -82,13 +83,25 @@ export async function signup(
     return { email, error: "Codul nu este corect." };
   }
 
+  const username = parseUsername(formData.get("username"));
+  if (!username) return { email, error: `Numele: ${USERNAME_HINT}.` };
+  const admin = createAdminClient();
+  const taken = await admin
+    .from("profiles")
+    .select("id")
+    .eq("username", username)
+    .maybeSingle();
+  if (taken.data) return { email, error: "Numele e deja luat. Alege altul." };
+
   // Created as already confirmed, since the demo code replaces the email.
-  const { error } = await createAdminClient().auth.admin.createUser({
+  const { data, error } = await admin.auth.admin.createUser({
     email,
     password,
     email_confirm: true,
   });
   if (error) return { email, error: toMessage(error) };
+  // Should someone take the name right now, Home asks for another one.
+  await admin.from("profiles").update({ username }).eq("id", data.user.id);
 
   const supabase = await createClient();
   const signIn = await supabase.auth.signInWithPassword({ email, password });

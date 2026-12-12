@@ -5,6 +5,8 @@ import { getUserId } from "@/lib/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { RARITY_STYLE } from "@/components/game-card";
+import { getConcerts } from "@/lib/concerts";
+import { dayInRomania } from "@/lib/day";
 import { count, points as formatPoints } from "@/lib/format";
 import {
   getLook,
@@ -19,13 +21,6 @@ import {
 export function unwrap<T>(result: { data: T | null; error: PostgrestError | null }) {
   if (result.error) throw new Error(result.error.message);
   return result.data as T;
-}
-
-/** Calendar day in Romania, matching the day used by complete_quest. */
-export function dayInRomania(daysAgo = 0, from = Date.now()) {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Bucharest",
-  }).format(from - daysAgo * 24 * 60 * 60 * 1000);
 }
 
 export const getProfile = cache(async () => {
@@ -112,10 +107,11 @@ const QUEST_ORDER: Record<Quest["type"], number> = {
   concert_checkin: 2,
 };
 
+/** Today's quests. The concert ones are only there on the day of a concert. */
 export async function getQuests() {
   const userId = await getUserId();
   const supabase = await createClient();
-  const [quests, completions, artists] = await Promise.all([
+  const [quests, completions, artists, concerts] = await Promise.all([
     supabase
       .from("quests")
       .select("id, artist_id, type, title, points")
@@ -124,21 +120,34 @@ export async function getQuests() {
       .overrideTypes<Quest[], { merge: false }>(),
     supabase
       .from("quest_completions")
-      .select("quest_id")
+      .select("quest_id, day")
       .eq("user_id", userId)
-      .eq("day", dayInRomania())
-      .overrideTypes<{ quest_id: string }[], { merge: false }>(),
+      .in("day", [dayInRomania(), dayInRomania(1)])
+      .overrideTypes<{ quest_id: string; day: string }[], { merge: false }>(),
     getArtists(),
+    getConcerts(),
   ]);
 
-  const doneToday = new Set(unwrap(completions).map((c) => c.quest_id));
+  const done = unwrap(completions);
   return unwrap(quests)
     .filter(({ type }) => type in QUEST_ORDER)
-    .map((quest) => ({
-      quest,
-      artist: artists.find((a) => a.id === quest.artist_id) ?? null,
-      isDone: doneToday.has(quest.id),
-    }))
+    .map((quest) => {
+      const concert = concerts?.find(
+        ({ artist_id, isOpen }) => isOpen && artist_id === quest.artist_id,
+      );
+      // A concert that goes on after midnight still belongs to the day before.
+      const day = concert?.day ?? dayInRomania();
+      return {
+        quest,
+        artist: artists.find((a) => a.id === quest.artist_id) ?? null,
+        concert,
+        isDone: done.some((c) => c.quest_id === quest.id && c.day === day),
+      };
+    })
+    .filter(
+      ({ quest, concert }) =>
+        quest.type !== "concert_checkin" || concerts === null || concert,
+    )
     .sort((a, b) => QUEST_ORDER[a.quest.type] - QUEST_ORDER[b.quest.type]);
 }
 

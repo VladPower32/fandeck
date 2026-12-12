@@ -170,6 +170,17 @@ create table public.artist_referrals (
 );
 create index if not exists artist_referrals_artist_idx on public.artist_referrals (artist_id);
 
+-- At most one concert per artist and day, since a check-in is recorded for that day.
+create table public.concerts (
+  id uuid primary key default gen_random_uuid(),
+  artist_id uuid not null references public.artists (id) on delete cascade,
+  city text not null check (char_length(city) between 1 and 40),
+  venue text not null check (char_length(venue) between 1 and 60),
+  starts_at timestamptz not null
+);
+create unique index if not exists concerts_artist_day_idx
+on public.concerts (artist_id, ((starts_at at time zone 'Europe/Bucharest')::date));
+
 -- Published from the artist dashboard.
 create table public.artist_news (
   id uuid primary key default gen_random_uuid(),
@@ -463,7 +474,26 @@ as $$
     and q.type = 'concert_checkin';
 $$;
 
--- Errors: profile_not_found, quest_not_found, quest_inactive, not_watched_enough,
+-- The day of the concert where fans can check in now: from the morning of that day until
+-- 8 hours after the start. Null without one.
+create function public.open_concert_day(p_artist_id uuid)
+returns date
+language sql
+stable
+set search_path = ''
+as $$
+  select (c.starts_at at time zone 'Europe/Bucharest')::date
+  from public.concerts c
+  where c.artist_id = p_artist_id
+    and (c.starts_at at time zone 'Europe/Bucharest')::date
+      <= (now() at time zone 'Europe/Bucharest')::date
+    and now() < c.starts_at + interval '8 hours'
+  order by c.starts_at
+  limit 1;
+$$;
+
+-- A concert check-in counts for the day of the concert, also after midnight.
+-- Errors: profile_not_found, quest_not_found, quest_inactive, no_concert_now, not_watched_enough,
 --         invalid_checkin_code, already_completed
 create function public.complete_quest(
   p_user_id uuid,
@@ -479,6 +509,7 @@ declare
   v_profile public.profiles;
   v_quest public.quests;
   v_today date := (now() at time zone 'Europe/Bucharest')::date;
+  v_day date := v_today;
 begin
   select * into v_profile from public.profiles where id = p_user_id for no key update;
   if not found then raise exception 'profile_not_found'; end if;
@@ -497,11 +528,16 @@ begin
     raise exception 'invalid_checkin_code';
   end if;
 
+  if v_quest.type = 'concert_checkin' then
+    v_day := public.open_concert_day(v_quest.artist_id);
+    if v_day is null then raise exception 'no_concert_now'; end if;
+  end if;
+
   insert into public.quest_completions (user_id, quest_id, day, seconds_watched)
   values (
     p_user_id,
     p_quest_id,
-    v_today,
+    v_day,
     case when v_quest.type = 'youtube_watch' then p_seconds_watched end
   )
   on conflict (user_id, quest_id, day) do nothing;
@@ -873,26 +909,28 @@ alter table public.trade_offers enable row level security;
 alter table public.favorite_artists enable row level security;
 alter table public.artist_news enable row level security;
 alter table public.artist_referrals enable row level security;
+alter table public.concerts enable row level security;
 
 -- Supabase may grant broad defaults on new objects; start from nothing.
 revoke all on
   public.profiles, public.artists, public.cards, public.packs, public.pack_openings,
   public.user_cards, public.quests, public.quest_completions, public.rewards,
   public.reward_redemptions, public.trade_offers, public.favorite_artists,
-  public.artist_news, public.artist_referrals, public.artist_stats
+  public.artist_news, public.artist_referrals, public.concerts, public.artist_stats
 from public, anon, authenticated;
 
 grant select, insert, update, delete on
   public.profiles, public.artists, public.cards, public.packs, public.pack_openings,
   public.user_cards, public.quests, public.quest_completions, public.rewards,
   public.reward_redemptions, public.trade_offers, public.favorite_artists,
-  public.artist_news, public.artist_referrals
+  public.artist_news, public.artist_referrals, public.concerts
 to service_role;
 grant select on public.artist_stats to service_role;
 
 -- Catalog: read-only for everyone.
 grant select on
-  public.artists, public.cards, public.packs, public.rewards, public.artist_news
+  public.artists, public.cards, public.packs, public.rewards, public.artist_news,
+  public.concerts
 to anon, authenticated;
 -- No checkin_code here, so clients must list columns instead of using select *.
 grant select (id, artist_id, type, title, points, youtube_video_id, min_seconds, active)
@@ -904,6 +942,7 @@ create policy "Catalog is readable" on public.packs for select to anon, authenti
 create policy "Catalog is readable" on public.quests for select to anon, authenticated using (true);
 create policy "Catalog is readable" on public.rewards for select to anon, authenticated using (true);
 create policy "Catalog is readable" on public.artist_news for select to anon, authenticated using (true);
+create policy "Catalog is readable" on public.concerts for select to anon, authenticated using (true);
 
 -- Fan data: each fan reads only their own rows. The only direct write is the username.
 grant select on
@@ -939,6 +978,7 @@ revoke execute on function
   public.give_special_card(uuid, uuid, text),
   public.claim_artist_link(uuid, text, text),
   public.concerts_attended(uuid, uuid),
+  public.open_concert_day(uuid),
   public.redeem_reward(uuid, uuid),
   public.spare_copies(uuid, uuid),
   public.create_trade(uuid, uuid, uuid),
@@ -955,6 +995,7 @@ grant execute on function
   public.give_special_card(uuid, uuid, text),
   public.claim_artist_link(uuid, text, text),
   public.concerts_attended(uuid, uuid),
+  public.open_concert_day(uuid),
   public.redeem_reward(uuid, uuid),
   public.spare_copies(uuid, uuid),
   public.create_trade(uuid, uuid, uuid),

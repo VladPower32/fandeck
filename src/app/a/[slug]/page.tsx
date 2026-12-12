@@ -3,10 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ClaimArtistCard } from "@/components/claim-artist-card";
+import { ConcertList } from "@/components/concert-list";
 import { GameCard } from "@/components/game-card";
 import { Logo } from "@/components/logo";
 import { Skeleton } from "@/components/skeleton";
 import { getArtistPage, getVisitorSerial } from "@/lib/artist-page";
+import { getConcerts } from "@/lib/concerts";
 import { count } from "@/lib/format";
 import { glow } from "@/lib/glow";
 import { toSource } from "@/lib/invites";
@@ -45,6 +47,9 @@ async function Invite({ params, searchParams }: Props) {
   if (!page?.card) notFound();
   const { artist, card, rewards } = page;
   const source = toSource(s);
+  const concerts = (await getConcerts())?.filter(
+    (concert) => concert.artist_id === artist.id,
+  );
   const serial = await getVisitorSerial(card.id);
   const query = new URLSearchParams({ artist: slug, s: source });
 
@@ -102,7 +107,12 @@ async function Invite({ params, searchParams }: Props) {
         {rewards.length > 0 && (
           <section className="mt-section">
             <h2 className="text-2xl">Vino la concerte</h2>
-            <p className="mt-2 text-sm text-muted">
+            {concerts && concerts.length > 0 && (
+              <div className="mt-2">
+                <ConcertList concerts={concerts} />
+              </div>
+            )}
+            <p className="mt-3 text-sm text-muted">
               Fă check-in la fiecare și deblochezi recompense.
             </p>
             <ul className="mt-3 divide-y divide-border">

@@ -10,6 +10,7 @@ import {
 import { CheckMark } from "@/components/check-mark";
 import { GameCard } from "@/components/game-card";
 import { QrScanner } from "@/components/qr-scanner";
+import type { Concert } from "@/lib/concerts";
 import { days, points } from "@/lib/format";
 import { glow } from "@/lib/glow";
 import { shareCollection } from "@/lib/share-collection";
@@ -18,6 +19,7 @@ import type { Artist, Quest } from "@/lib/types";
 type QuestCardProps = {
   quest: Quest;
   artist: Artist | null;
+  concert?: Concert;
   isDone: boolean;
   isOpen: boolean;
   onOpen: () => void;
@@ -36,6 +38,7 @@ const ICONS: Record<Quest["type"], string> = {
 export function QuestCard({
   quest,
   artist,
+  concert,
   isDone,
   isOpen,
   onOpen,
@@ -135,6 +138,15 @@ export function QuestCard({
           +{quest.points}
         </p>
       </div>
+
+      {concert && (
+        <p className="-mt-2 text-sm text-muted">
+          <span className="inline-block first-letter:uppercase">
+            {concert.when}
+          </span>
+          , {concert.city}, {concert.venue}
+        </p>
+      )}
 
       {reward && (
         <motion.div

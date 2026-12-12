@@ -1,7 +1,9 @@
 import "server-only";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { getRanking } from "@/lib/community";
-import { dayInRomania, getArtists, unwrap } from "@/lib/data";
+import { getConcerts } from "@/lib/concerts";
+import { getArtists, unwrap } from "@/lib/data";
+import { dayInRomania } from "@/lib/day";
 import { SOURCES, type Source } from "@/lib/invites";
 import type { NewsKind } from "@/lib/news";
 import { canViewDashboards } from "@/lib/session";
@@ -168,6 +170,8 @@ export async function getArtistDashboard(artistId: string) {
     concertCheckins: totals.concert_checkins,
     topFans: (ranking ?? []).filter(({ place }) => place <= TOP_FANS),
     news: news.error ? null : news.data,
+    concerts:
+      (await getConcerts())?.filter((c) => c.artist_id === artistId) ?? null,
     invite: invite.error ? null : { slug: invite.data.slug, fans: invited },
     activity: [...activity.values()],
   };

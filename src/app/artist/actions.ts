@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { ActionResult } from "@/app/(app)/actions";
 import { getArtists } from "@/lib/data";
+import { parseRomanianTime } from "@/lib/day";
 import { DROP } from "@/lib/drops";
 import { NEWS_KINDS, NEWS_TITLE_LENGTH } from "@/lib/news";
 import { canViewDashboards } from "@/lib/session";
@@ -76,6 +77,57 @@ export async function publishNews(
     .insert({ artist_id: artistId, kind: news.kind, title, url: url || null });
   if (error) {
     console.error("Publishing news failed:", error.message);
+    return { ok: false, error: FAILED };
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, data: null };
+}
+
+/** Adds a concert, where fans can check in on its day. */
+export async function addConcert(
+  artistId: string,
+  concert: { city: string; venue: string; startsAt: string },
+): Promise<ActionResult<null>> {
+  if (!(await canViewDashboards())) return { ok: false, error: NO_PERMISSION };
+
+  const city = concert.city.trim();
+  const venue = concert.venue.trim();
+  const startsAt = parseRomanianTime(concert.startsAt);
+  if (!city || city.length > 40 || !venue || venue.length > 60 || !startsAt) {
+    return { ok: false, error: "Completează orașul, locul și data." };
+  }
+  if (startsAt.getTime() < Date.now() - 8 * 60 * 60 * 1000) {
+    return { ok: false, error: "Data a trecut deja." };
+  }
+
+  const { error } = await createAdminClient().from("concerts").insert({
+    artist_id: artistId,
+    city,
+    venue,
+    starts_at: startsAt.toISOString(),
+  });
+  if (error?.code === "23505") {
+    return { ok: false, error: "Artistul are deja un concert în ziua asta." };
+  }
+  if (error) {
+    console.error("Adding a concert failed:", error.message);
+    return { ok: false, error: FAILED };
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, data: null };
+}
+
+/** Check-ins that were already made at the concert still count. */
+export async function deleteConcert(
+  concertId: string,
+): Promise<ActionResult<null>> {
+  if (!(await canViewDashboards())) return { ok: false, error: NO_PERMISSION };
+  const { error } = await createAdminClient()
+    .from("concerts")
+    .delete()
+    .eq("id", concertId);
+  if (error) {
+    console.error("Deleting a concert failed:", error.message);
     return { ok: false, error: FAILED };
   }
   revalidatePath("/", "layout");

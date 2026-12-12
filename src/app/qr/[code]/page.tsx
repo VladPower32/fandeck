@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CodeCountdown } from "@/components/code-countdown";
 import { NoDashboardAccess } from "@/components/no-dashboard-access";
 import { QrCode } from "@/components/qr-code";
 import { getCheckinCode } from "@/lib/checkin-code";
+import { getConcerts } from "@/lib/concerts";
 import { getArtists } from "@/lib/data";
 import { glow } from "@/lib/glow";
 import { canViewDashboards } from "@/lib/session";
@@ -49,6 +51,27 @@ async function Checkin({ params }: Pick<PageProps<"/qr/[code]">, "params">) {
   if (!quest) notFound();
 
   const artist = (await getArtists()).find(({ id }) => id === quest.artist_id);
+  const concerts = await getConcerts();
+  if (
+    concerts &&
+    !concerts.some((c) => c.isOpen && c.artist_id === quest.artist_id)
+  ) {
+    return (
+      <div className="max-w-md">
+        <h1 className="text-4xl">Azi nu e niciun concert {artist?.name}</h1>
+        <p className="mt-4 text-muted">
+          Codul de check-in apare aici în ziua concertului. Adaugă concertul din
+          dashboard.
+        </p>
+        <Link
+          href={`/artist/${quest.artist_id}`}
+          className="btn btn-primary mt-6"
+        >
+          Deschide dashboardul
+        </Link>
+      </div>
+    );
+  }
   const { code, msLeft, periodMs } = getCheckinCode(quest.id);
 
   return (

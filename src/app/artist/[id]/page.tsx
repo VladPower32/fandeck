@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { ActivityChart } from "@/components/activity-chart";
 import { Countdown } from "@/components/countdown";
 import { InviteLinks } from "@/components/invite-links";
+import { ManageConcerts } from "@/components/manage-concerts";
 import { NoDashboardAccess } from "@/components/no-dashboard-access";
 import { Skeleton } from "@/components/skeleton";
 import { PublishNews } from "@/components/publish-news";
@@ -87,7 +88,10 @@ async function Dashboard({
             <div>
               <h2 className="text-2xl">Check-in la concert</h2>
               <p className="mt-1 text-sm text-muted">
-                Codul de pe ecran se schimbă la 30 de secunde
+                {dashboard.concerts === null ||
+                dashboard.concerts.some((concert) => concert.isOpen)
+                  ? "Codul de pe ecran se schimbă la 30 de secunde"
+                  : "Se deschide în ziua unui concert"}
               </p>
             </div>
             <Link
@@ -99,6 +103,19 @@ async function Dashboard({
           </section>
         )}
       </div>
+
+      {dashboard.concerts && (
+        <section className={`${panelClass} mt-4`}>
+          <h2 className="text-2xl">Concerte</h2>
+          <p className="mt-1 text-sm text-muted">
+            Fanii le văd în aplicație și fac check-in în ziua concertului
+          </p>
+          <ManageConcerts
+            artistId={dashboard.artist.id}
+            concerts={dashboard.concerts}
+          />
+        </section>
+      )}
 
       <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
         {dashboard.invite && (

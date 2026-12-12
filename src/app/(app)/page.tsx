@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { ChooseUsername } from "@/components/choose-username";
 import { CheckMark } from "@/components/check-mark";
 import { Countdown } from "@/components/countdown";
 import { DemoPoints } from "@/components/demo-points";
@@ -25,12 +26,14 @@ import {
   getQuests,
   getRewards,
 } from "@/lib/data";
+import { type Concert, getConcerts } from "@/lib/concerts";
 import { getShopPacks, isExpired } from "@/lib/drops";
 import { getFavorites } from "@/lib/favorites";
 import { count, days, points } from "@/lib/format";
 import { glow } from "@/lib/glow";
 import { isDemoAccount } from "@/lib/session";
 import type { Artist, Pack } from "@/lib/types";
+import { isDefaultUsername } from "@/lib/username";
 
 const DEFAULT_PACK_COLOR = "var(--color-pack)"; // packs that are not tied to an artist
 const QUESTS_SHOWN = 5;
@@ -60,6 +63,7 @@ async function HomeContent() {
     untilLegendary,
     favorites,
     rewards,
+    attendance,
     concerts,
     isDemo,
   ] = await Promise.all([
@@ -72,6 +76,7 @@ async function HomeContent() {
     getFavorites(),
     getRewards(),
     getConcertCounts(),
+    getConcerts(),
     isDemoAccount(),
   ]);
   const packs = getShopPacks(allPacks);
@@ -92,10 +97,10 @@ async function HomeContent() {
   });
   // The path to the next reward, for the favourite the fan has seen live most often.
   const loyalTo = artists
-    .filter(({ id }) => favorites?.artistIds.includes(id) || concerts.has(id))
-    .sort((a, b) => (concerts.get(b.id) ?? 0) - (concerts.get(a.id) ?? 0))
+    .filter(({ id }) => favorites?.artistIds.includes(id) || attendance.has(id))
+    .sort((a, b) => (attendance.get(b.id) ?? 0) - (attendance.get(a.id) ?? 0))
     .at(0);
-  const attended = (loyalTo && concerts.get(loyalTo.id)) ?? 0;
+  const attended = (loyalTo && attendance.get(loyalTo.id)) ?? 0;
   const nextReward = rewards.find(
     (reward) =>
       reward.artist_id === loyalTo?.id && reward.concertsNeeded > attended,
@@ -115,6 +120,8 @@ async function HomeContent() {
           {days(profile.streakDays)}
         </p>
       </div>
+
+      {isDefaultUsername(profile.username) && <ChooseUsername />}
 
       {news.length > 0 && <NewsFeed news={news} />}
 
@@ -148,6 +155,7 @@ async function HomeContent() {
               attended={attended}
               title={nextReward.title}
               concertsNeeded={nextReward.concertsNeeded}
+              concert={concerts?.find((c) => c.artist_id === loyalTo.id)}
             />
           )}
 
@@ -298,11 +306,14 @@ function NextReward({
   attended,
   title,
   concertsNeeded,
+  concert,
 }: {
   artist: Artist;
   attended: number;
   title: string;
   concertsNeeded: number;
+  /** The artist's next concert. */
+  concert?: Concert;
 }) {
   return (
     <section className="mt-section" style={glow(artist.color)}>
@@ -315,6 +326,12 @@ function NextReward({
         <strong className="text-glow">{title}</strong>.
       </p>
       <ProgressBar value={attended} max={concertsNeeded} />
+      {concert && (
+        <p className="mt-4 text-sm">
+          <span className="text-muted">Următorul concert: </span>
+          {concert.when}, {concert.city}, {concert.venue}
+        </p>
+      )}
       <Link
         href={`/recompense?artist=${artist.id}`}
         transitionTypes={["nav-forward"]}
@@ -380,6 +397,7 @@ function TodaysQuests({
 
   const done = quests.filter((q) => q.isDone);
   const open = quests.filter((q) => !q.isDone);
+  const daily = quests.filter((q) => q.artist === null);
   const shown = [
     ...done.slice(0, Math.max(2, QUESTS_SHOWN - open.length)),
     ...open,
@@ -396,7 +414,7 @@ function TodaysQuests({
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-3xl">Quest-urile de azi</h2>
         <p className="text-sm text-muted tabular-nums">
-          {done.length}/{quests.length}
+          {daily.filter((q) => q.isDone).length}/{daily.length}
         </p>
       </div>
       <p className="mt-2 text-sm text-muted">{message}</p>

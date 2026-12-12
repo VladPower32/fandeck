@@ -1,5 +1,6 @@
 import "server-only";
-import { dayInRomania, unwrap } from "@/lib/data";
+import { unwrap } from "@/lib/data";
+import { dayInRomania } from "@/lib/day";
 import type { NewsKind } from "@/lib/news";
 import { getUserId } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";

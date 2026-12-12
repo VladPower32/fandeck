@@ -7,6 +7,7 @@ import { isCheckinCodeValid } from "@/lib/checkin-code";
 import { toSource } from "@/lib/invites";
 import { getUserId, isDemoAccount } from "@/lib/session";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { parseUsername, USERNAME_HINT } from "@/lib/username";
 import type { Artist, OpenedCard, Rarity } from "@/lib/types";
 
 export type ActionResult<T> =
@@ -28,6 +29,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   pack_sold_out: "Pachetul s-a epuizat.",
   not_enough_points: "Nu ai destule puncte.",
   no_cards_available: "Nu mai sunt carduri în acest pachet.",
+  no_concert_now: "Azi nu e niciun concert al acestui artist.",
   quest_inactive: "Quest-ul nu mai este activ.",
   invalid_checkin_code: "Codul nu este corect.",
   already_redeemed:
@@ -224,6 +226,23 @@ export async function completeQuest(
     .single<{ checkin_code: string | null }>();
   if (quest.error) return fail(quest.error.message);
   return runCompleteQuest(questId, quest.data.checkin_code ?? undefined);
+}
+
+/** The name that other fans see in rankings, trades and shared collections. */
+export async function setUsername(name: string): Promise<ActionResult<null>> {
+  const username = parseUsername(name);
+  if (!username) return { ok: false, error: `Alege ${USERNAME_HINT}.` };
+  const { error } = await createAdminClient()
+    .from("profiles")
+    .update({ username })
+    .eq("id", await getUserId());
+  if (error?.code === "23505") {
+    return { ok: false, error: "Numele e deja luat. Alege altul." };
+  }
+  if (error) return fail(error.message);
+
+  revalidatePath("/", "layout");
+  return { ok: true, data: null };
 }
 
 /** Follows or stops following an artist, whose news then appear on Home. */

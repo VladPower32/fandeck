@@ -14,6 +14,8 @@
 -- 9. Every artist has a link to share, /a/<slug>, and two special cards: one for coming
 --    through the link, one for the first check-in at a concert.
 -- 10. Rewards also ask for concerts: merch 1, tickets 3, meet & greet 7.
+-- 11. Concerts have a date and a place, added from the artist dashboard. Fans can only
+--     check in on the day of a concert, once.
 
 begin;
 
@@ -83,6 +85,17 @@ create table if not exists public.artist_referrals (
 );
 create index if not exists artist_referrals_artist_idx on public.artist_referrals (artist_id);
 
+-- At most one concert per artist and day, since a check-in is recorded for that day.
+create table if not exists public.concerts (
+  id uuid primary key default gen_random_uuid(),
+  artist_id uuid not null references public.artists (id) on delete cascade,
+  city text not null check (char_length(city) between 1 and 40),
+  venue text not null check (char_length(venue) between 1 and 60),
+  starts_at timestamptz not null
+);
+create unique index if not exists concerts_artist_day_idx
+on public.concerts (artist_id, ((starts_at at time zone 'Europe/Bucharest')::date));
+
 -- Published from the artist dashboard.
 create table if not exists public.artist_news (
   id uuid primary key default gen_random_uuid(),
@@ -97,6 +110,12 @@ create index if not exists artist_news_artist_idx on public.artist_news (artist_
 alter table public.favorite_artists enable row level security;
 alter table public.artist_news enable row level security;
 alter table public.artist_referrals enable row level security;
+alter table public.concerts enable row level security;
+revoke all on public.concerts from public, anon, authenticated;
+grant select, insert, update, delete on public.concerts to service_role;
+grant select on public.concerts to anon, authenticated;
+drop policy if exists "Catalog is readable" on public.concerts;
+create policy "Catalog is readable" on public.concerts for select to anon, authenticated using (true);
 revoke all on public.artist_referrals from public, anon, authenticated;
 grant select, insert, update, delete on public.artist_referrals to service_role;
 revoke all on public.favorite_artists, public.artist_news from public, anon, authenticated;
@@ -352,6 +371,24 @@ as $$
     and q.type = 'concert_checkin';
 $$;
 
+-- The day of the concert where fans can check in now: from the morning of that day until
+-- 8 hours after the start. Null without one.
+create or replace function public.open_concert_day(p_artist_id uuid)
+returns date
+language sql
+stable
+set search_path = ''
+as $$
+  select (c.starts_at at time zone 'Europe/Bucharest')::date
+  from public.concerts c
+  where c.artist_id = p_artist_id
+    and (c.starts_at at time zone 'Europe/Bucharest')::date
+      <= (now() at time zone 'Europe/Bucharest')::date
+    and now() < c.starts_at + interval '8 hours'
+  order by c.starts_at
+  limit 1;
+$$;
+
 create or replace function public.complete_quest(
   p_user_id uuid,
   p_quest_id uuid,
@@ -366,6 +403,7 @@ declare
   v_profile public.profiles;
   v_quest public.quests;
   v_today date := (now() at time zone 'Europe/Bucharest')::date;
+  v_day date := v_today;
 begin
   select * into v_profile from public.profiles where id = p_user_id for no key update;
   if not found then raise exception 'profile_not_found'; end if;
@@ -384,11 +422,16 @@ begin
     raise exception 'invalid_checkin_code';
   end if;
 
+  if v_quest.type = 'concert_checkin' then
+    v_day := public.open_concert_day(v_quest.artist_id);
+    if v_day is null then raise exception 'no_concert_now'; end if;
+  end if;
+
   insert into public.quest_completions (user_id, quest_id, day, seconds_watched)
   values (
     p_user_id,
     p_quest_id,
-    v_today,
+    v_day,
     case when v_quest.type = 'youtube_watch' then p_seconds_watched end
   )
   on conflict (user_id, quest_id, day) do nothing;
@@ -489,12 +532,14 @@ $$;
 revoke execute on function
   public.give_special_card(uuid, uuid, text),
   public.claim_artist_link(uuid, text, text),
-  public.concerts_attended(uuid, uuid)
+  public.concerts_attended(uuid, uuid),
+  public.open_concert_day(uuid)
 from public, anon, authenticated;
 grant execute on function
   public.give_special_card(uuid, uuid, text),
   public.claim_artist_link(uuid, text, text),
-  public.concerts_attended(uuid, uuid)
+  public.concerts_attended(uuid, uuid),
+  public.open_concert_day(uuid)
 to service_role;
 
 -- Makes a card the fan misses out of Scântei: Common 20, Rare 60, Epic 200, Legendary 600.

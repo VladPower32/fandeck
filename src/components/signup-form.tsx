@@ -4,12 +4,14 @@ import { useActionState, useState } from "react";
 import { signup } from "@/app/(auth)/actions";
 import { InviteFields } from "@/components/invite-fields";
 import { DEMO_SIGNUP_CODE } from "@/lib/demo";
+import { USERNAME_HINT } from "@/lib/username";
 
 /** Email and password first, then the code. The account is only created at the end. */
 export function SignupForm() {
   const [state, formAction, isPending] = useActionState(signup, {});
   const [step, setStep] = useState<"details" | "code">("details");
   const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
 
@@ -32,6 +34,24 @@ export function SignupForm() {
             onChange={(event) => setEmail(event.target.value)}
             className="field"
           />
+        </label>
+        <label className="flex flex-col gap-2 text-sm font-medium">
+          Numele tău de fan
+          <input
+            type="text"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            required
+            pattern="[a-zA-Z0-9_.]{3,20}"
+            title={USERNAME_HINT}
+            value={username}
+            onChange={(event) => setUsername(event.target.value.toLowerCase())}
+            className="field"
+          />
+          <span className="font-normal text-muted">
+            Îl văd ceilalți fani. {USERNAME_HINT}
+          </span>
         </label>
         <label className="flex flex-col gap-2 text-sm font-medium">
           Parolă
@@ -57,6 +77,7 @@ export function SignupForm() {
     <form action={formAction} className="flex flex-col gap-4">
       <InviteFields />
       <input type="hidden" name="email" value={email} />
+      <input type="hidden" name="username" value={username} />
       <input type="hidden" name="password" value={password} />
       <div className="panel p-card">
         <p className="text-sm text-muted">Aici primeai cod pe mail:</p>
@@ -101,7 +122,7 @@ export function SignupForm() {
         onClick={() => setStep("details")}
         className="h-12 text-sm font-medium text-muted"
       >
-        Schimbă emailul sau parola
+        Schimbă emailul, numele sau parola
       </button>
     </form>
   );

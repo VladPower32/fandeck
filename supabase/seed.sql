@@ -5,8 +5,8 @@
 -- 2. Run this file. Run it again on the day of the demo, and after rehearsals:
 --    the streak and the 30 days of history are relative to the day it runs.
 --
--- WARNING: every run erases ALL cards, openings, completions, redemptions, favourites
--- and news, for every account, then rebuilds the catalog. Accounts, usernames and points are kept.
+-- WARNING: every run erases ALL cards, openings, completions, redemptions, favourites,
+-- news and concerts, for every account, then rebuilds the catalog. Accounts, usernames and points are kept.
 --
 -- The 200 sim_fan_…@sim.fandeck.test accounts are simulated, whatever their username,
 -- and cannot log in. Say so when presenting the figures.
@@ -28,7 +28,7 @@ $$;
 truncate
   public.trade_offers, public.reward_redemptions, public.user_cards, public.pack_openings,
   public.quest_completions, public.favorite_artists, public.artist_news,
-  public.artist_referrals, public.rewards, public.quests, public.packs,
+  public.artist_referrals, public.concerts, public.rewards, public.quests, public.packs,
   public.cards, public.artists;
 
 delete from auth.users where email like 'sim\_fan\_%@sim.fandeck.test';
@@ -134,6 +134,27 @@ union all
 select null, 'daily_login', 'Intră zilnic în aplicație', 60, null
 union all
 select null, 'share', 'Distribuie colecția ta', 40, null;
+
+-- The concerts of the last month and the next ones. Nova Rece plays today, for the demo.
+insert into public.concerts (artist_id, city, venue, starts_at)
+select
+  a.id, c.city, c.venue,
+  ((now() at time zone 'Europe/Bucharest')::date + c.in_days + time '20:00')
+    at time zone 'Europe/Bucharest'
+from (values
+  ('Lumi', -25, 'București', 'Hala Neon'),
+  ('Nova Rece', -21, 'Iași', 'Clubul Subsol'),
+  ('Dax Bloc', -20, 'București', 'Scena din Cartier'),
+  ('Mira Vânt', -14, 'Cluj-Napoca', 'Sala Albastră'),
+  ('Nova Rece', -7, 'Brașov', 'Hala de Gheață'),
+  ('Nova Rece', 0, 'București', 'Hala Neon'),
+  ('Lumi', 5, 'Timișoara', 'Clubul Subsol'),
+  ('Mira Vânt', 9, 'Constanța', 'Scena de pe Dig'),
+  ('Dax Bloc', 12, 'Cluj-Napoca', 'Sala Albastră'),
+  ('Nova Rece', 16, 'Timișoara', 'Sala Mare'),
+  ('Lumi', 23, 'București', 'Hala Neon')
+) as c (artist, in_days, city, venue)
+join public.artists a on a.name = c.artist;
 
 insert into public.artist_news (artist_id, kind, title, published_at)
 select a.id, n.kind, n.title, now() - n.age
