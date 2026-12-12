@@ -1,35 +1,231 @@
 @import "tailwindcss";
+@import "../styles/tokens.css";
 
-:root {
-  color-scheme: dark;
-  --background: #0f1020;
-  --foreground: #f4f4fb;
-  --surface: #1b1d35;
-  --border: #33365a;
-  --muted: #a5a8c9;
-  --accent: #ffc53d;
-  --accent-foreground: #1a1405;
-  --danger: #ff8f8f;
+@layer base {
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+  }
+
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--glow);
+    outline-offset: 2px;
+  }
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-surface: var(--surface);
-  --color-border: var(--border);
-  --color-muted: var(--muted);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-danger: var(--danger);
-  --font-sans: var(--font-geist-sans);
+/* Stage lights falling from above, in the colour of --glow. */
+@utility stage {
+  background-image:
+    radial-gradient(60rem 30rem at 15% -12rem, color-mix(in oklab, var(--glow) 38%, transparent), transparent 70%),
+    radial-gradient(40rem 24rem at 100% -10rem, color-mix(in oklab, var(--glow) 20%, transparent), transparent 70%);
+  background-repeat: no-repeat;
 }
 
-/* Pack opening. The pack-* durations match TEAR_MS in pack-reveal.tsx. */
+/* A surface with its corner lit by --glow. */
+@utility panel {
+  border: 1px solid color-mix(in oklab, var(--glow) 18%, var(--color-border));
+  border-radius: var(--radius-card);
+  background: radial-gradient(130% 120% at 0% 0%, color-mix(in oklab, var(--glow) 16%, transparent), transparent 60%) var(--color-surface);
+}
+
+/* Coloured light instead of grey shadows. */
+@utility glow-soft {
+  box-shadow: 0 12px 40px -16px color-mix(in oklab, var(--glow) 55%, transparent);
+}
+@utility glow-strong {
+  box-shadow: 0 0 32px -4px color-mix(in oklab, var(--glow) 70%, transparent);
+}
+
+/* --glow as text, lightened so that the darker artist colours stay readable. */
+@utility text-glow {
+  color: color-mix(in oklab, var(--glow) 80%, white);
+}
+
+@utility btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--spacing-control);
+  padding-inline: 1.25rem;
+  border-radius: var(--radius-card);
+  font-weight: 700;
+  text-align: center;
+  transition: scale 150ms, filter 150ms;
+  &:not(:disabled):hover {
+    filter: brightness(1.1);
+  }
+  &:not(:disabled):active {
+    scale: 0.97;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+    &:not(:disabled):active {
+      scale: 1;
+    }
+  }
+}
+@utility btn-primary {
+  background: linear-gradient(180deg, color-mix(in oklab, var(--glow) 85%, white), var(--glow));
+  color: var(--color-background);
+  box-shadow: 0 10px 30px -10px color-mix(in oklab, var(--glow) 75%, transparent);
+  &:disabled {
+    background: var(--color-surface-raised);
+    color: var(--color-muted);
+    box-shadow: none;
+  }
+}
+@utility btn-secondary {
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+  color: var(--color-foreground);
+  &:disabled {
+    color: var(--color-muted);
+  }
+}
+
+@utility field {
+  height: var(--spacing-control);
+  width: 100%;
+  padding-inline: 1.125rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: color-mix(in oklab, var(--color-background) 60%, transparent);
+  font-size: 1rem;
+  &::placeholder {
+    color: var(--color-muted);
+  }
+  &:focus-visible {
+    border-color: var(--glow);
+    outline: 2px solid color-mix(in oklab, var(--glow) 45%, transparent);
+    outline-offset: 0;
+  }
+}
+
+/* Entrance of cards and sections; delay it with [animation-delay:…]. */
 @theme {
-  --animate-pack-wait: pack-wait 0.5s ease-in-out infinite;
-  --animate-pack-top: pack-top 1.5s ease-in both;
-  --animate-pack-body: pack-body 1.5s ease-in both;
-  --animate-pack-light: pack-light 1.5s ease-in both;
+  --animate-rise: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  @keyframes rise {
+    from { transform: translateY(16px); opacity: 0; }
+  }
+}
+
+/*
+ * Cards. components/tilt.tsx sets --mx and --my (-1 to 1) from the pointer or the
+ * phone's tilt; registering them lets them ease between values.
+ */
+@property --mx {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+@property --my {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+@property --holo-angle {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+
+.card-frame {
+  background: linear-gradient(
+    140deg,
+    color-mix(in oklab, var(--glow) 55%, white),
+    var(--glow) 30%,
+    color-mix(in oklab, var(--glow) 50%, black) 75%,
+    var(--glow)
+  );
+  /* Bevelled edges, then the card's own light */
+  box-shadow:
+    inset 0 1px 1px #fff9,
+    inset 0 -1px 2px #0009,
+    0 14px 36px -14px color-mix(in oklab, var(--glow) 70%, transparent);
+}
+.card-frame[data-rarity="legendary"] {
+  background: conic-gradient(from var(--holo-angle), var(--gold));
+  box-shadow:
+    inset 0 1px 1px #fff9,
+    inset 0 -1px 2px #0009,
+    0 0 34px -4px color-mix(in oklab, var(--glow) 75%, transparent);
+}
+
+.card-holo {
+  background: conic-gradient(
+    from calc(var(--holo-angle) + var(--mx) * 120deg + var(--my) * 60deg)
+      at calc(50% + var(--mx) * 45%) calc(45% + var(--my) * 45%),
+    var(--hologram)
+  );
+  /* Fine foil grooves, fading out behind the title */
+  mask:
+    repeating-linear-gradient(115deg, #000 0 2px, #0009 2px 4px),
+    linear-gradient(to top, #0004 10%, #000 50%);
+  mask-composite: intersect;
+  mix-blend-mode: color-dodge;
+  opacity: 0.4;
+}
+[data-rarity="epic"] .card-holo {
+  opacity: 0.5;
+}
+[data-rarity="legendary"] .card-holo {
+  opacity: 0.6;
+}
+.card-glare {
+  background: radial-gradient(
+    circle at calc(50% + var(--mx) * 50%) calc(30% + var(--my) * 50%),
+    #ffffff59,
+    transparent 55%
+  );
+  mix-blend-mode: overlay;
+}
+.card-spark {
+  width: 3px;
+  height: 3px;
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--glow) 45%, white);
+  box-shadow: 0 0 6px 1px var(--glow);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tilt-scope {
+    transition: --mx 0.25s ease-out, --my 0.25s ease-out;
+  }
+  .tilt {
+    transform: perspective(700px) rotateX(calc(var(--my) * -11deg))
+      rotateY(calc(var(--mx) * 11deg));
+  }
+  /* data-live is only set on cards in view */
+  .tilt-scope[data-holo][data-live] {
+    animation: holo-turn 10s linear infinite;
+  }
+  .card-spark {
+    animation: card-spark 5s ease-in-out infinite;
+    animation-play-state: paused;
+  }
+  [data-live] .card-spark {
+    animation-play-state: running;
+  }
+}
+@keyframes holo-turn {
+  to { --holo-angle: 360deg; }
+}
+@keyframes card-spark {
+  0%, 100% { transform: translateY(12px); opacity: 0; }
+  50% { transform: translateY(-14px); opacity: 1; }
+}
+
+/* Pack opening; the tear itself is in components/tearable-pack.tsx. */
+@theme {
   --animate-card-deal: card-deal 0.45s ease-out both;
   --animate-card-charge: card-charge 1s ease-in both;
   --animate-card-ring: card-ring 0.9s ease-out;
@@ -38,24 +234,6 @@
   --animate-card-label: card-label 0.6s ease-out 0.35s both;
   --animate-card-quake: card-quake 0.6s linear;
 
-  @keyframes pack-wait {
-    25% { transform: rotate(-1.5deg); }
-    75% { transform: rotate(1.5deg); }
-  }
-  @keyframes pack-top {
-    0%, 25% { transform: none; opacity: 1; }
-    55% { transform: translate(6%, -4%) rotate(7deg); opacity: 1; }
-    100% { transform: translate(70%, -60%) rotate(50deg); opacity: 0; }
-  }
-  @keyframes pack-body {
-    0%, 60% { transform: none; opacity: 1; }
-    100% { transform: translateY(70%) scale(0.9); opacity: 0; }
-  }
-  @keyframes pack-light {
-    0%, 25% { opacity: 0; transform: scale(0.5); }
-    70% { opacity: 0.7; transform: scale(1); }
-    100% { opacity: 0; transform: scale(1.3); }
-  }
   @keyframes card-deal {
     from { transform: translateY(40%) scale(0.7); opacity: 0; }
   }
@@ -88,14 +266,6 @@
     20%, 60% { transform: translate(-6px, 4px); }
     40%, 80% { transform: translate(6px, -4px); }
   }
-}
-
-.pack-top {
-  clip-path: polygon(0 0, 100% 0, 100% 15%, 90% 18%, 80% 14%, 70% 18%, 60% 14%, 50% 18%, 40% 14%, 30% 18%, 20% 14%, 10% 18%, 0 15%);
-}
-
-.pack-body {
-  clip-path: polygon(0 100%, 100% 100%, 100% 15%, 90% 18%, 80% 14%, 70% 18%, 60% 14%, 50% 18%, 40% 14%, 30% 18%, 20% 14%, 10% 18%, 0 15%);
 }
 
 .card-rays {

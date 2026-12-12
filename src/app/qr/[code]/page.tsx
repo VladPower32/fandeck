@@ -11,11 +11,11 @@ const MAX_CODE_LENGTH = 64;
 export default function QrPage({ params }: PageProps<"/qr/[code]">) {
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-[3vmin] p-[3vmin] text-center">
-      <h1 className="text-[clamp(1.5rem,5vmin,3.5rem)] font-bold">
+      <h1 className="text-[clamp(2rem,7vmin,5rem)]">
         Check-in la concert
       </h1>
       <Suspense
-        fallback={<div className="size-[60vmin] rounded-3xl bg-white" />}
+        fallback={<div className="size-[58vmin] rounded-card bg-white" />}
       >
         <QrContent params={params} />
       </Suspense>
@@ -32,7 +32,7 @@ async function QrContent({ params }: Pick<PageProps<"/qr/[code]">, "params">) {
 
   return (
     <>
-      <QrCode code={code} className="size-[60vmin] rounded-3xl" />
+      <QrCode code={code} className="glow-strong size-[58vmin] rounded-card" />
       <p className="font-mono text-[clamp(1.5rem,5vmin,3.5rem)] font-bold break-all text-accent">
         {code}
       </p>

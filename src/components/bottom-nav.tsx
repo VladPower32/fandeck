@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "framer-motion";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -22,11 +23,12 @@ export function BottomNav() {
   const pathname = usePathname();
 
   return (
-    <nav
+    <motion.nav
+      layoutRoot
       aria-label="Meniu principal"
-      className="fixed inset-x-0 bottom-0 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]"
+      className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
     >
-      <ul className="mx-auto grid max-w-lg grid-cols-4">
+      <ul className="mx-auto grid max-w-lg grid-cols-4 rounded-card border border-white/10 bg-surface/60 backdrop-blur-xl backdrop-saturate-150">
         {ITEMS.map(({ href, label, icon }) => {
           const isActive = pathname === href;
           return (
@@ -34,14 +36,14 @@ export function BottomNav() {
               <Link
                 href={href}
                 aria-current={isActive ? "page" : undefined}
-                className={`flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium ${
-                  isActive ? "text-accent" : "text-muted"
+                className={`relative flex h-17 flex-col items-center gap-1 rounded-card pt-2.5 text-[0.6875rem] font-medium transition-colors ${
+                  isActive ? "text-foreground" : "text-muted"
                 }`}
               >
                 <svg
                   aria-hidden
                   viewBox="0 0 24 24"
-                  className="size-6"
+                  className={`size-6 ${isActive ? "text-accent drop-shadow-[0_0_10px_var(--color-accent)]" : ""}`}
                   fill="none"
                   stroke="currentColor"
                   strokeWidth={2}
@@ -51,11 +53,18 @@ export function BottomNav() {
                   <path d={icon} />
                 </svg>
                 {label}
+                {isActive && (
+                  <motion.span
+                    layoutId="nav-dot"
+                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                    className="absolute bottom-1.5 size-1.5 rounded-full bg-accent shadow-[0_0_12px_3px_var(--color-accent)]"
+                  />
+                )}
               </Link>
             </li>
           );
         })}
       </ul>
-    </nav>
+    </motion.nav>
   );
 }

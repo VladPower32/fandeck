@@ -104,7 +104,7 @@ export function WatchQuest({
     <div className="flex flex-col gap-3">
       <div
         ref={containerRef}
-        className="aspect-video w-full overflow-hidden rounded-xl bg-black"
+        className="aspect-video w-full glow-soft overflow-hidden rounded-inner bg-black"
       />
       {!isDone && (
         <>
@@ -112,14 +112,14 @@ export function WatchQuest({
             value={Math.min(seconds, minSeconds)}
             max={minSeconds}
             aria-label="Timp vizionat"
-            className="h-2 w-full appearance-none overflow-hidden rounded-full bg-border [&::-moz-progress-bar]:bg-accent [&::-webkit-progress-bar]:bg-border [&::-webkit-progress-value]:bg-accent"
+            className="h-2 w-full appearance-none overflow-hidden rounded-full bg-surface-raised [&::-moz-progress-bar]:bg-(--glow) [&::-webkit-progress-bar]:bg-surface-raised [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-(--glow)"
           />
           {isReady && !isPending ? (
             // Only reachable when the automatic call has failed.
             <button
               type="button"
               onClick={() => onWatched(token, seconds)}
-              className="h-12 rounded-xl bg-accent font-semibold text-accent-foreground"
+              className="btn btn-primary"
             >
               Încearcă din nou
             </button>

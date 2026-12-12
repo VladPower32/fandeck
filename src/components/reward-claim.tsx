@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { motion, useReducedMotion } from "framer-motion";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { redeemReward } from "@/app/(app)/actions";
 
 type RewardClaimProps = {
@@ -22,13 +29,17 @@ export function RewardClaim({
   const [error, setError] = useState<string>();
   const [isPending, startTransition] = useTransition();
   const isRedeemed = ticket !== null;
+  const isMotionReduced = useReducedMotion();
 
   useEffect(() => {
     if (isRedeemed && hasJustClaimed.current) {
       hasJustClaimed.current = false;
-      ticketRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      ticketRef.current?.scrollIntoView({
+        block: "center",
+        behavior: isMotionReduced ? "auto" : "smooth",
+      });
     }
-  }, [isRedeemed]);
+  }, [isRedeemed, isMotionReduced]);
 
   function claim() {
     setError(undefined);
@@ -46,12 +57,20 @@ export function RewardClaim({
 
   return (
     <div ref={ticketRef} role="status">
-      {ticket ?? (
+      {ticket ? (
+        <motion.div
+          initial={{ scale: 0.9 }}
+          animate={{ scale: 1 }}
+          transition={{ type: "spring", stiffness: 320, damping: 22 }}
+        >
+          {ticket}
+        </motion.div>
+      ) : (
         <button
           type="button"
           onClick={claim}
           disabled={isPending || isSoldOut || !isUnlocked}
-          className="h-12 w-full rounded-xl bg-accent font-semibold text-accent-foreground disabled:bg-border disabled:text-muted"
+          className="btn btn-primary w-full"
         >
           {label}
         </button>

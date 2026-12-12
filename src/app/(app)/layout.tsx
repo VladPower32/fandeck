@@ -1,15 +1,16 @@
 import { Suspense } from "react";
 import { logout } from "@/app/(auth)/actions";
 import { BottomNav } from "@/components/bottom-nav";
+import { Logo } from "@/components/logo";
 import { getProfile } from "@/lib/data";
 import { points } from "@/lib/format";
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <>
-      <header className="mx-auto flex w-full max-w-lg items-center justify-between gap-4 px-4 pt-[env(safe-area-inset-top)]">
-        <span className="text-lg font-bold text-accent">FanDeck</span>
-        <div className="flex items-center gap-4">
+      <header className="mx-auto flex w-full max-w-lg items-center justify-between gap-3 px-page pt-[env(safe-area-inset-top)]">
+        <Logo />
+        <div className="flex items-center gap-3 whitespace-nowrap">
           <Suspense>
             <Balance />
           </Suspense>
@@ -20,7 +21,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
           </form>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-lg flex-1 px-4 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))]">
+      <main className="mx-auto w-full max-w-lg flex-1 px-page pt-6 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
         {children}
       </main>
       <BottomNav />
@@ -31,7 +32,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
 async function Balance() {
   const profile = await getProfile();
   return (
-    <p className="rounded-full bg-surface px-3 py-1 text-sm font-semibold tabular-nums">
+    <p className="glow-soft rounded-full border border-accent/30 bg-surface px-3.5 py-1.5 text-sm font-bold text-accent tabular-nums">
       {points(profile.points)}
     </p>
   );

@@ -4,13 +4,14 @@ import { GameCard, MissingCard } from "@/components/game-card";
 import { Skeleton } from "@/components/skeleton";
 import { getCollection } from "@/lib/data";
 import { count } from "@/lib/format";
+import { glow } from "@/lib/glow";
 
 export const metadata: Metadata = { title: "Colecție" };
 
 export default function CollectionPage() {
   return (
     <>
-      <h1 className="text-2xl font-bold">Colecție</h1>
+      <h1 className="text-5xl">Colecție</h1>
       <Suspense fallback={<Skeleton blocks={2} className="mt-4 h-72" />}>
         <Collection />
       </Suspense>
@@ -25,15 +26,21 @@ async function Collection() {
 
   return (
     <>
-      <p className="mt-1 text-muted">
+      <p className="mt-3 text-muted">
         Ai {ownedCount} din {count(cards.length, "card", "carduri")}
       </p>
       {groups.map(({ artist, cards }) => (
-        <section key={artist.id} className="mt-8">
-          <div className="mb-3 flex items-baseline justify-between">
-            <h2 className="text-lg font-bold" style={{ color: artist.color }}>
-              {artist.name}
-            </h2>
+        <section
+          key={artist.id}
+          className="mt-section motion-safe:animate-rise"
+          style={glow(artist.color)}
+        >
+          <div className="mb-4 flex items-center gap-4">
+            <h2 className="text-3xl text-glow">{artist.name}</h2>
+            <div
+              aria-hidden
+              className="h-px flex-1 bg-linear-to-r from-(--glow)/60 to-transparent"
+            />
             <p className="text-sm text-muted tabular-nums">
               {cards.filter((card) => card.serials.length > 0).length}/
               {cards.length}

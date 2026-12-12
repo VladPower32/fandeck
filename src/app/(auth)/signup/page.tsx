@@ -8,11 +8,11 @@ export const metadata: Metadata = { title: "Cont nou" };
 export default function SignupPage() {
   return (
     <>
-      <h1 className="text-3xl font-bold">Creează cont</h1>
+      <h1 className="text-5xl">Creează cont</h1>
       <AuthForm action={signup} submitLabel="Creează contul" isSignup />
       <p className="text-sm text-muted">
         Ai deja cont?{" "}
-        <Link href="/login" className="font-medium text-accent">
+        <Link href="/login" className="font-semibold text-accent">
           Autentifică-te
         </Link>
       </p>

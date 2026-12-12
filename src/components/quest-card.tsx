@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "framer-motion";
 import { useState, useTransition } from "react";
 import {
   type ActionResult,
@@ -10,12 +11,20 @@ import {
 import { QrScanner } from "@/components/qr-scanner";
 import { WatchQuest } from "@/components/watch-quest";
 import { days, points } from "@/lib/format";
+import { glow } from "@/lib/glow";
 import type { Artist, Quest } from "@/lib/types";
 
 type QuestCardProps = { quest: Quest; artist: Artist | null; isDone: boolean };
 
-const buttonClass =
-  "h-12 w-full rounded-xl bg-accent font-semibold text-accent-foreground disabled:opacity-60";
+const buttonClass = "btn btn-primary w-full";
+
+const ICONS: Record<Quest["type"], string> = {
+  youtube_watch: "M7 4l13 8-13 8z",
+  concert_checkin:
+    "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2z",
+  daily_login: "M12 3v10M6.5 7a8 8 0 1 0 11 0",
+  share: "M12 15V3M8 7l4-4 4 4M5 12v8h14v-8",
+};
 
 /** Resolves to false when the fan closes the share sheet. */
 async function shareApp() {
@@ -62,19 +71,36 @@ export function QuestCard({ quest, artist, isDone }: QuestCardProps) {
   }
 
   return (
-    <article className="flex flex-col gap-3 rounded-2xl border border-border p-4">
-      <div className="flex items-start justify-between gap-4">
-        <div>
+    <article
+      className={`panel flex flex-col gap-4 p-card ${isCompleted ? "" : "glow-soft"}`}
+      style={artist ? glow(artist.color) : undefined}
+    >
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden
+          className="grid size-12 shrink-0 place-items-center rounded-inner bg-(--glow)/15 text-glow"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="size-6"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d={isCompleted ? "M5 12.5l5 5L19.5 7" : ICONS[quest.type]} />
+          </svg>
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="float-right ml-3 text-sm font-bold text-accent">
+            +{points(quest.points)}
+          </p>
           {artist && (
-            <p className="text-sm font-medium" style={{ color: artist.color }}>
-              {artist.name}
-            </p>
+            <p className="text-sm font-semibold text-glow">{artist.name}</p>
           )}
-          <h3 className="font-semibold">{quest.title}</h3>
+          <h3 className={`text-xl ${artist ? "clear-right pt-1" : ""}`}>{quest.title}</h3>
         </div>
-        <p className="shrink-0 text-sm font-semibold text-accent">
-          +{points(quest.points)}
-        </p>
       </div>
 
       {/* Outside the completed check, so that the clip keeps playing afterwards. */}
@@ -92,14 +118,20 @@ export function QuestCard({ quest, artist, isDone }: QuestCardProps) {
       )}
 
       {reward && (
-        <div role="status" className="rounded-xl bg-surface p-4">
-          <p className="text-xl font-bold text-accent">
+        <motion.div
+          role="status"
+          initial={{ opacity: 0, scale: 0.85 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ type: "spring", stiffness: 380, damping: 20 }}
+          className="glow-strong rounded-card border border-(--glow)/40 bg-background/70 p-card text-center"
+        >
+          <p className="font-display text-4xl font-extrabold tracking-tighter text-glow">
             +{points(reward.points_earned)}
           </p>
-          <p className="mt-1 text-sm">
+          <p className="mt-2 text-sm">
             Streak: {days(reward.streak_days)} · Total: {points(reward.points)}
           </p>
-        </div>
+        </motion.div>
       )}
 
       {isCompleted ? (
@@ -157,12 +189,12 @@ export function QuestCard({ quest, artist, isDone }: QuestCardProps) {
                   autoCapitalize="characters"
                   aria-label="Codul de la concert"
                   placeholder="sau scrie codul"
-                  className="h-12 min-w-0 flex-1 rounded-xl border border-border bg-surface px-4 text-base outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/40"
+                  className="field min-w-0 flex-1"
                 />
                 <button
                   type="submit"
                   disabled={isPending}
-                  className="h-12 rounded-xl border border-border px-5 font-semibold disabled:opacity-60"
+                  className="btn btn-secondary"
                 >
                   Trimite
                 </button>

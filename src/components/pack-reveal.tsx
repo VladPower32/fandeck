@@ -2,22 +2,26 @@
 
 import Link from "next/link";
 import { useEffect, useState, type CSSProperties } from "react";
-import { GameCard, RARITY_STYLE } from "@/components/game-card";
-import { PackArt } from "@/components/pack-art";
+import { CardBack, GameCard, RARITY_STYLE } from "@/components/game-card";
+import { TearablePack } from "@/components/tearable-pack";
+import { glow } from "@/lib/glow";
 import type { OpenedCard, Rarity } from "@/lib/types";
 
-const TEAR_MS = 1500; // matches the pack-* animations in globals.css
+const TURN_MS = 700; // matches duration-700 on the turning card
 
-/** How long a card stays face down, how long it is shown, and how big its burst is. */
+/** How long a tapped card trembles before it turns, and how big its burst is. */
 const EFFECTS: Record<
   Rarity,
-  { chargeMs: number; showMs: number; particles: number; distance: number }
+  { chargeMs: number; particles: number; distance: number }
 > = {
-  common: { chargeMs: 600, showMs: 1500, particles: 0, distance: 0 },
-  rare: { chargeMs: 700, showMs: 1800, particles: 0, distance: 0 },
-  epic: { chargeMs: 1300, showMs: 3000, particles: 18, distance: 190 },
-  legendary: { chargeMs: 2000, showMs: 4200, particles: 40, distance: 280 },
+  common: { chargeMs: 0, particles: 0, distance: 0 },
+  rare: { chargeMs: 0, particles: 0, distance: 0 },
+  epic: { chargeMs: 900, particles: 18, distance: 190 },
+  legendary: { chargeMs: 1500, particles: 40, distance: 280 },
 };
+
+/** A tap moves a card from down to charging and from up to the next card. */
+type Phase = "down" | "charging" | "turning" | "up";
 
 type PackRevealProps = {
   packName: string;
@@ -27,118 +31,132 @@ type PackRevealProps = {
   onClose: () => void;
 };
 
-/** Tears the pack, turns its cards over one by one, then shows them together. */
+/** The fan tears the pack, then taps each card to turn it over. */
 export function PackReveal({
   packName,
   packColor,
   cards,
   onClose,
 }: PackRevealProps) {
-  // 0 is the pack. Each card then takes two steps, face down and face up.
-  const [step, setStep] = useState(0);
-  const index = Math.floor((step - 1) / 2);
-  const isFaceUp = step > 0 && step % 2 === 0;
-  const card = cards?.[index];
+  const [isTorn, setIsTorn] = useState(false);
+  const [index, setIndex] = useState(0);
+  const [phase, setPhase] = useState<Phase>("down");
+  const card = isTorn ? cards?.[index] : undefined;
 
-  let delay: number | undefined;
-  if (cards && step === 0) delay = TEAR_MS;
-  else if (card) delay = EFFECTS[card.rarity][isFaceUp ? "showMs" : "chargeMs"];
-
+  // Charging and turning end by themselves; taps are ignored until then.
+  const chargeMs = card ? EFFECTS[card.rarity].chargeMs : 0;
   useEffect(() => {
-    if (delay === undefined) return;
-    const timer = setTimeout(() => setStep(step + 1), delay);
+    if (phase !== "charging" && phase !== "turning") return;
+    const timer = setTimeout(
+      () => setPhase(phase === "charging" ? "turning" : "up"),
+      phase === "charging" ? chargeMs : TURN_MS,
+    );
     return () => clearTimeout(timer);
-  }, [step, delay]);
+  }, [phase, chargeMs]);
 
-  if (cards && step > cards.length * 2) {
+  if (cards && index >= cards.length) {
     return <Summary cards={cards} onClose={onClose} />;
   }
 
-  return (
-    <div className="relative isolate flex h-full flex-col items-center justify-center gap-6 overflow-hidden px-8 py-6">
-      <p className="h-5 text-sm text-muted">
-        {card && cards
-          ? `Cardul ${index + 1} din ${cards.length}`
-          : "Se deschide pachetul…"}
-      </p>
-      {card ? (
-        <RevealedCard key={card.userCardId} card={card} isFaceUp={isFaceUp} />
-      ) : (
-        <TearingPack name={packName} color={packColor} isTorn={!!cards} />
-      )}
-      <p role="status" className="sr-only">
-        {card && isFaceUp
-          ? `${card.title}, ${card.artistName}, ${RARITY_STYLE[card.rarity].label}`
-          : ""}
-      </p>
-      <button
-        type="button"
-        disabled={!cards}
-        onClick={() => cards && setStep(cards.length * 2 + 1)}
-        className="h-12 px-6 text-sm font-medium text-muted disabled:invisible"
-      >
-        Sari peste animație
-      </button>
-    </div>
-  );
-}
+  function handleTap() {
+    if (phase === "down") {
+      setPhase("charging");
+    } else if (phase === "up") {
+      setIndex(index + 1);
+      setPhase("down");
+    }
+  }
 
-function TearingPack({
-  name,
-  color,
-  isTorn,
-}: {
-  name: string;
-  color: string;
-  isTorn: boolean;
-}) {
-  const art = <PackArt name={name} color={color} />;
+  const isFaceUp = phase === "turning" || phase === "up";
+  const isLast = index + 1 === cards?.length;
+  let action = "Întoarce cardul";
+  if (isFaceUp) action = isLast ? "Vezi tot pachetul" : "Următorul card";
+
   return (
-    <div className="relative w-full max-w-56">
-      {isTorn && (
-        <div className="absolute inset-0 -z-10 rounded-full bg-white blur-3xl motion-safe:animate-pack-light" />
+    <div
+      className="stage relative isolate flex h-full flex-col items-center justify-center overflow-hidden px-6 py-6"
+      style={glow(card ? card.color : packColor)}
+    >
+      {!isTorn && (
+        <TearablePack
+          name={packName}
+          color={packColor}
+          onTorn={() => setIsTorn(true)}
+        />
       )}
-      {/* The same pack twice, each copy clipped to one side of the tear. */}
-      <div
-        className={`pack-body ${isTorn ? "motion-safe:animate-pack-body" : "motion-safe:animate-pack-wait"}`}
-      >
-        {art}
-      </div>
-      <div
-        className={`pack-top absolute inset-0 ${isTorn ? "motion-safe:animate-pack-top" : "motion-safe:animate-pack-wait"}`}
-      >
-        {art}
-      </div>
+      {isTorn && !card && (
+        <p role="status" className="text-muted">
+          Se scot cardurile…
+        </p>
+      )}
+      {card && cards && (
+        <>
+          <p className="mb-5 text-sm text-muted">
+            Cardul {index + 1} din {cards.length}
+          </p>
+          <RevealedCard
+            key={card.userCardId}
+            card={card}
+            phase={phase}
+            cardsBelow={cards.length - index - 1}
+            onTap={handleTap}
+          />
+          <p role="status" className="sr-only">
+            {isFaceUp
+              ? `${card.title}, ${card.artistName}, ${RARITY_STYLE[card.rarity].label}`
+              : ""}
+          </p>
+          <button
+            type="button"
+            onClick={handleTap}
+            className="btn btn-primary mt-6 w-full max-w-64"
+          >
+            {action}
+          </button>
+          <button
+            type="button"
+            onClick={() => setIndex(cards.length)}
+            className={`mt-1 h-12 px-6 text-sm font-medium text-muted ${isLast ? "invisible" : ""}`}
+          >
+            Arată-le pe toate
+          </button>
+        </>
+      )}
     </div>
   );
 }
 
 function RevealedCard({
   card,
-  isFaceUp,
+  phase,
+  cardsBelow,
+  onTap,
 }: {
   card: OpenedCard;
-  isFaceUp: boolean;
+  phase: Phase;
+  cardsBelow: number;
+  onTap: () => void;
 }) {
   const { particles, distance, chargeMs } = EFFECTS[card.rarity];
   const { color, label } = RARITY_STYLE[card.rarity];
+  const isFaceUp = phase === "turning" || phase === "up";
   const isLegendary = card.rarity === "legendary";
   const isSpecial = isLegendary || card.rarity === "epic";
 
   return (
     <div
-      className={`relative mb-10 w-full max-w-64 ${isFaceUp && isLegendary ? "motion-safe:animate-card-quake" : ""}`}
-      style={{ "--glow": color } as CSSProperties}
+      className={`relative mb-14 w-[min(16rem,36dvh)] ${isFaceUp && isLegendary ? "motion-safe:animate-card-quake" : ""}`}
+      style={glow(color)}
     >
       {isSpecial && isFaceUp && (
         <div aria-hidden className="pointer-events-none">
           <div
             className={`card-rays absolute top-1/2 left-1/2 -z-10 ${isLegendary ? "size-[60rem]" : "size-[36rem] opacity-60"}`}
           />
-          <div className="absolute inset-0 rounded-2xl border-4 border-(--glow) opacity-0 motion-safe:animate-card-ring" />
+          <div className="absolute inset-0 rounded-card border-4 border-(--glow) opacity-0 motion-safe:animate-card-ring" />
           {isLegendary && (
             <>
-              <div className="absolute inset-0 rounded-2xl border-4 border-(--glow) opacity-0 [animation-delay:250ms] motion-safe:animate-card-ring" />
+              <div className="absolute inset-0 rounded-card border-4 border-(--glow) opacity-0 [animation-delay:250ms] motion-safe:animate-card-ring" />
               <div className="fixed inset-0 z-20 bg-(--glow) opacity-0 motion-safe:animate-card-flash" />
             </>
           )}
@@ -161,10 +179,26 @@ function RevealedCard({
         </div>
       )}
 
-      <div className="perspective-distant motion-safe:animate-card-deal">
+      {Array.from({ length: cardsBelow }, (_, i) => (
+        <div
+          key={i}
+          className="absolute inset-0 -z-10 origin-bottom"
+          style={{
+            transform: `translateY(${(cardsBelow - i) * 10}px) scale(${1 - (cardsBelow - i) * 0.04})`,
+          }}
+        >
+          <CardBack />
+        </div>
+      ))}
+
+      {/* The button under the card does the same for keyboards. */}
+      <div
+        className="cursor-pointer perspective-distant motion-safe:animate-card-deal"
+        onClick={onTap}
+      >
         <div
           className={
-            isSpecial && !isFaceUp ? "motion-safe:animate-card-charge" : ""
+            phase === "charging" ? "motion-safe:animate-card-charge" : ""
           }
           style={{ animationDuration: `${chargeMs}ms` }}
         >
@@ -176,8 +210,8 @@ function RevealedCard({
             <div className="backface-hidden" aria-hidden={!isFaceUp}>
               <GameCard {...card} />
             </div>
-            <div className="absolute inset-0 flex rotate-y-180 items-center justify-center rounded-2xl border-2 border-accent bg-surface text-2xl font-bold text-accent backface-hidden">
-              FanDeck
+            <div className="absolute inset-0 rotate-y-180 backface-hidden">
+              <CardBack />
             </div>
           </div>
         </div>
@@ -186,7 +220,7 @@ function RevealedCard({
       {isSpecial && isFaceUp && (
         <p
           aria-hidden
-          className={`absolute top-full left-1/2 z-10 mt-3 w-max -translate-x-1/2 font-black text-(--glow) uppercase drop-shadow-[0_2px_6px_#000] motion-safe:animate-card-label ${isLegendary ? "text-5xl" : "text-4xl"}`}
+          className={`absolute top-full left-1/2 z-10 mt-3 w-max -translate-x-1/2 font-display font-extrabold tracking-tighter text-(--glow) uppercase drop-shadow-[0_2px_6px_#000] motion-safe:animate-card-label ${isLegendary ? "text-5xl" : "text-4xl"}`}
         >
           {label}!
         </p>
@@ -205,7 +239,7 @@ function Summary({
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex min-h-full max-w-sm flex-col justify-center gap-5 p-5">
-        <h2 className="text-center text-xl font-bold">Cardurile tale noi</h2>
+        <h2 className="text-center text-4xl">Cardurile tale noi</h2>
         <ul className="flex flex-wrap justify-center gap-3">
           {cards.map((card) => (
             <li key={card.userCardId} className="w-[calc(50%-0.375rem)]">
@@ -216,14 +250,14 @@ function Summary({
         <div className="flex flex-col gap-3">
           <Link
             href="/colectie"
-            className="flex h-12 items-center justify-center rounded-xl bg-accent font-semibold text-accent-foreground"
+            className="btn btn-primary"
           >
             Vezi colecția
           </Link>
           <button
             type="button"
             onClick={onClose}
-            className="h-12 rounded-xl border border-border font-semibold"
+            className="btn btn-secondary"
           >
             Închide
           </button>

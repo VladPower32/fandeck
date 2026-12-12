@@ -1,9 +1,9 @@
 import type { DayActivity } from "@/lib/artist-dashboard";
 
-// Checked for colour-blind separation and contrast on the surface colour.
+// White stays apart from every artist's colour, also for colour-blind readers.
 const SERIES = [
-  { key: "checkins", label: "Check-in-uri", color: "#d95926" },
-  { key: "videos", label: "Clipuri urmărite", color: "#3987e5" },
+  { key: "checkins", label: "Check-in-uri", color: "var(--color-foreground)" },
+  { key: "videos", label: "Clipuri urmărite", color: "var(--glow)" },
 ] as const;
 
 const dayFormat = new Intl.DateTimeFormat("ro-RO", {
@@ -101,7 +101,7 @@ export function ActivityChart({ activity }: { activity: DayActivity[] }) {
               )}
               <div
                 aria-hidden
-                className={`pointer-events-none absolute top-0 z-10 hidden w-44 rounded-lg border border-border bg-background p-3 text-sm shadow-lg group-hover:block group-focus-visible:block ${
+                className={`pointer-events-none absolute top-0 z-10 hidden w-44 glow-soft rounded-inner border border-border bg-background p-3 text-sm group-hover:block group-focus-visible:block ${
                   i < activity.length / 2 ? "left-full" : "right-full"
                 }`}
               >

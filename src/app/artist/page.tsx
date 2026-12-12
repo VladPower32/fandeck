@@ -19,8 +19,8 @@ async function Intro() {
   if (!(await canViewDashboards())) return <NoDashboardAccess />;
   return (
     <>
-      <h1 className="text-3xl font-bold">Dashboard artiști</h1>
-      <p className="mt-2 text-muted">Alege un artist din lista de sus.</p>
+      <h1 className="text-6xl">Dashboard artiști</h1>
+      <p className="mt-4 text-muted">Alege un artist din lista de sus.</p>
     </>
   );
 }

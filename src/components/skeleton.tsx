@@ -11,7 +11,7 @@ export function Skeleton({
       {Array.from({ length: blocks }, (_, i) => (
         <div
           key={i}
-          className={`rounded-2xl bg-surface motion-safe:animate-pulse ${className}`}
+          className={`rounded-card border border-border bg-surface motion-safe:animate-pulse ${className}`}
         />
       ))}
     </div>

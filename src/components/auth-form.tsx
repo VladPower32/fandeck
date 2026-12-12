@@ -9,15 +9,12 @@ type AuthFormProps = {
   isSignup?: boolean;
 };
 
-const inputClass =
-  "h-12 w-full rounded-xl border border-border bg-surface px-4 text-base outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/40";
-
 export function AuthForm({ action, submitLabel, isSignup }: AuthFormProps) {
   const [state, formAction, isPending] = useActionState(action, {});
 
   if (state.message) {
     return (
-      <p role="status" className="rounded-xl bg-surface p-4">
+      <p role="status" className="panel p-card">
         {state.message}
       </p>
     );
@@ -33,7 +30,7 @@ export function AuthForm({ action, submitLabel, isSignup }: AuthFormProps) {
           autoComplete="email"
           required
           defaultValue={state.email}
-          className={inputClass}
+          className="field"
         />
       </label>
       <label className="flex flex-col gap-2 text-sm font-medium">
@@ -44,7 +41,7 @@ export function AuthForm({ action, submitLabel, isSignup }: AuthFormProps) {
           autoComplete={isSignup ? "new-password" : "current-password"}
           required
           minLength={isSignup ? 8 : undefined}
-          className={inputClass}
+          className="field"
         />
         {isSignup && (
           <span className="font-normal text-muted">Minimum 8 caractere</span>
@@ -58,7 +55,7 @@ export function AuthForm({ action, submitLabel, isSignup }: AuthFormProps) {
       <button
         type="submit"
         disabled={isPending}
-        className="mt-2 h-12 rounded-xl bg-accent font-semibold text-accent-foreground disabled:opacity-60"
+        className="btn btn-primary mt-2"
       >
         {isPending ? "Se încarcă…" : submitLabel}
       </button>

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { glow } from "@/lib/glow";
 import type { Artist } from "@/lib/types";
 
 export function ArtistNav({ artists }: { artists: Artist[] }) {
@@ -15,16 +16,16 @@ export function ArtistNav({ artists }: { artists: Artist[] }) {
             key={id}
             href={`/artist/${id}`}
             aria-current={isActive ? "page" : undefined}
-            className={`flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium ${
+            style={glow(color)}
+            className={`flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium ${
               isActive
-                ? "border-foreground bg-surface"
+                ? "glow-strong border-(--glow) bg-surface"
                 : "border-border text-muted hover:text-foreground"
             }`}
           >
             <span
               aria-hidden
-              className="size-2.5 rounded-full"
-              style={{ backgroundColor: color }}
+              className="size-2.5 rounded-full bg-(--glow)"
             />
             {name}
           </Link>

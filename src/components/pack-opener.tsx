@@ -68,7 +68,7 @@ export function PackOpener({
         type="button"
         onClick={open}
         disabled={status !== "idle" || isUnavailable}
-        className="h-12 w-full rounded-xl bg-accent px-3 font-semibold text-accent-foreground disabled:bg-border disabled:text-muted"
+        className="btn btn-primary w-full"
       >
         {label}
       </button>
