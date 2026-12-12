@@ -1,6 +1,6 @@
 import "server-only";
 import { dayInRomania, getArtists, unwrap } from "@/lib/data";
-import { getUserId } from "@/lib/session";
+import { canViewDashboards } from "@/lib/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Quest } from "@/lib/types";
 
@@ -40,9 +40,13 @@ function lastDays(n: number) {
   );
 }
 
-/** Figures over all fans of one artist, or null if there is no such artist. */
+/**
+ * Figures over all fans of one artist, or null if there is no such artist.
+ * Throws without permission, because the admin client skips RLS.
+ */
 export async function getArtistDashboard(artistId: string) {
-  await getUserId(); // the admin client skips RLS, so check the session here
+  if (!(await canViewDashboards())) throw new Error("No dashboard permission");
+
   const artist = (await getArtists()).find(({ id }) => id === artistId);
   if (!artist) return null;
 

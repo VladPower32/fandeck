@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ArtistNav } from "@/components/artist-nav";
 import { getArtists } from "@/lib/data";
+import { canViewDashboards } from "@/lib/session";
 
 export default function ArtistLayout({ children }: LayoutProps<"/artist">) {
   return (
@@ -20,5 +21,6 @@ export default function ArtistLayout({ children }: LayoutProps<"/artist">) {
 }
 
 async function Artists() {
+  if (!(await canViewDashboards())) return null;
   return <ArtistNav artists={await getArtists()} />;
 }

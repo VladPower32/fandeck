@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActivityChart } from "@/components/activity-chart";
+import { NoDashboardAccess } from "@/components/no-dashboard-access";
 import { Skeleton } from "@/components/skeleton";
 import { getArtistDashboard } from "@/lib/artist-dashboard";
+import { canViewDashboards } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Dashboard artist" };
 
@@ -20,6 +22,8 @@ export default function ArtistPage({ params }: PageProps<"/artist/[id]">) {
 async function Dashboard({
   params,
 }: Pick<PageProps<"/artist/[id]">, "params">) {
+  if (!(await canViewDashboards())) return <NoDashboardAccess />;
+
   const dashboard = await getArtistDashboard((await params).id);
   if (!dashboard) notFound();
 
