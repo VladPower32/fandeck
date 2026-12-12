@@ -1,14 +1,17 @@
 -- Brings a database created from an older schema.sql up to date. Run it in the SQL
--- Editor; running it again is harmless. It replaces functions and adds one table: no
--- existing data changes.
+-- Editor; running it again is harmless. Cards, points and history stay as they are.
 -- A database created from the current schema.sql does not need it.
 --
--- 1. Duplicates give points back: Common 5, Rare 15, Epic 50, Legendary 150.
+-- 1. Duplicates give Scântei: Common 5, Rare 15, Epic 50, Legendary 150. They make
+--    missing cards: Common 20, Rare 60, Epic 200, Legendary 600.
 -- 2. A Legendary is certain at the latest in the 10th pack since the last one.
 -- 3. Fans can trade duplicates, one for one, within the same rarity.
 -- 4. Each artist has a ranking of fans.
 
 begin;
+
+alter table public.profiles
+add column if not exists sparks int not null default 0 check (sparks >= 0);
 
 create or replace function public.packs_until_legendary(p_user_id uuid)
 returns int
@@ -47,8 +50,8 @@ declare
   v_card_id uuid;
   v_opening_id uuid;
   v_user_card_id uuid;
-  v_refund int;
-  v_total_refund int := 0;
+  v_sparks int;
+  v_total_sparks int := 0;
   v_needs_legendary boolean;
   v_cards jsonb := '[]';
 begin
@@ -118,16 +121,16 @@ begin
     if exists (
       select 1 from public.user_cards where user_id = p_user_id and card_id = v_card.id
     ) then
-      v_refund := case v_card.rarity
+      v_sparks := case v_card.rarity
         when 'common' then 5
         when 'rare' then 15
         when 'epic' then 50
         when 'legendary' then 150
       end;
     else
-      v_refund := 0;
+      v_sparks := 0;
     end if;
-    v_total_refund := v_total_refund + v_refund;
+    v_total_sparks := v_total_sparks + v_sparks;
 
     insert into public.user_cards (user_id, card_id, serial, pack_opening_id)
     values (p_user_id, v_card.id, v_card.minted, v_opening_id)
@@ -142,20 +145,65 @@ begin
       'image_url', v_card.image_url,
       'serial', v_card.minted,
       'max_supply', v_card.max_supply,
-      'refund', v_refund
+      'sparks', v_sparks
     );
   end loop;
 
-  update public.profiles set points = points + v_total_refund where id = p_user_id;
+  update public.profiles set sparks = sparks + v_total_sparks where id = p_user_id;
 
   return jsonb_build_object(
     'pack_opening_id', v_opening_id,
-    'points', v_profile.points - v_pack.cost_points + v_total_refund,
+    'points', v_profile.points - v_pack.cost_points,
+    'sparks', v_profile.sparks + v_total_sparks,
     'remaining', v_pack.remaining - 1,
     'cards', v_cards
   );
 end;
 $$;
+
+-- Makes a card the fan misses out of Scântei: Common 20, Rare 60, Epic 200, Legendary 600.
+-- The app shows the same costs; see src/lib/sparks.ts.
+-- Errors: profile_not_found, card_not_found, already_owned, card_sold_out, not_enough_sparks
+create or replace function public.craft_card(p_user_id uuid, p_card_id uuid)
+returns int
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_sparks int;
+  v_card public.cards;
+  v_cost int;
+begin
+  select sparks into v_sparks from public.profiles where id = p_user_id for no key update;
+  if not found then raise exception 'profile_not_found'; end if;
+
+  select * into v_card from public.cards where id = p_card_id for no key update;
+  if not found then raise exception 'card_not_found'; end if;
+  if exists (
+    select 1 from public.user_cards where user_id = p_user_id and card_id = p_card_id
+  ) then
+    raise exception 'already_owned';
+  end if;
+  if v_card.minted >= v_card.max_supply then raise exception 'card_sold_out'; end if;
+
+  v_cost := case v_card.rarity
+    when 'common' then 20
+    when 'rare' then 60
+    when 'epic' then 200
+    when 'legendary' then 600
+  end;
+  if v_sparks < v_cost then raise exception 'not_enough_sparks'; end if;
+
+  update public.profiles set sparks = sparks - v_cost where id = p_user_id;
+  update public.cards set minted = minted + 1 where id = p_card_id returning * into v_card;
+  insert into public.user_cards (user_id, card_id, serial)
+  values (p_user_id, p_card_id, v_card.minted);
+  return v_card.minted;
+end;
+$$;
+
+revoke execute on function public.craft_card(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.craft_card(uuid, uuid) to service_role;
 
 -- A fan gives one copy of card_id for one copy of wanted_card_id. Open until accepted;
 -- withdrawn offers are deleted. Only the server reads it, since offers show other fans.

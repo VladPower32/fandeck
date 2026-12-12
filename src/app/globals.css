@@ -76,11 +76,9 @@
 @utility btn-primary {
   background: linear-gradient(180deg, color-mix(in oklab, var(--glow) 85%, white), var(--glow));
   color: var(--color-background);
-  box-shadow: 0 10px 30px -10px color-mix(in oklab, var(--glow) 75%, transparent);
   &:disabled {
     background: var(--color-surface-raised);
     color: var(--color-muted);
-    box-shadow: none;
   }
 }
 @utility btn-secondary {

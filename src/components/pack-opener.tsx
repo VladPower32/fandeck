@@ -23,6 +23,8 @@ export function PackOpener({
   const [status, setStatus] = useState<"idle" | "opening" | "opened">("idle");
   const [cards, setCards] = useState<OpenedCard[]>();
   const [error, setError] = useState<string>();
+  // Kept from the tap on, because pack may change while the dialog is open.
+  const [opened, setOpened] = useState({ name: pack.name, color });
 
   // Next.js keeps visited pages mounted but hidden, so close the dialog on leaving.
   // The close event does not reach a hidden page, hence the explicit reset.
@@ -40,6 +42,7 @@ export function PackOpener({
   async function open() {
     setError(undefined);
     setCards(undefined);
+    setOpened({ name: pack.name, color });
     setStatus("opening");
     dialogRef.current?.showModal();
 
@@ -80,7 +83,7 @@ export function PackOpener({
 
       <dialog
         ref={dialogRef}
-        aria-label={`Deschiderea pachetului ${pack.name}`}
+        aria-label={`Deschiderea pachetului ${opened.name}`}
         onCancel={(event) => {
           if (status === "opening") event.preventDefault();
         }}
@@ -91,8 +94,8 @@ export function PackOpener({
       >
         {status !== "idle" && (
           <PackReveal
-            packName={pack.name}
-            packColor={color}
+            packName={opened.name}
+            packColor={opened.color}
             cards={cards}
             onClose={() => {
               dialogRef.current?.close();

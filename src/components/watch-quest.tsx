@@ -104,7 +104,7 @@ export function WatchQuest({
     <div className="flex flex-col gap-3">
       <div
         ref={containerRef}
-        className="aspect-video w-full glow-soft overflow-hidden rounded-inner bg-black"
+        className="aspect-video w-full overflow-hidden rounded-inner bg-black"
       />
       {!isDone && (
         <>

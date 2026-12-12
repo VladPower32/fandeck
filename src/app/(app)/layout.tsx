@@ -10,7 +10,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
     <>
       <header
         style={{ viewTransitionName: "app-header" }}
-        className="mx-auto flex w-full max-w-lg items-center justify-between gap-3 px-page pt-[env(safe-area-inset-top)]">
+        className="mx-auto flex w-full max-w-lg lg:max-w-5xl items-center justify-between gap-3 px-page pt-[env(safe-area-inset-top)]">
         <Logo />
         <div className="flex items-center gap-3 whitespace-nowrap">
           <Suspense
@@ -20,12 +20,12 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
           </Suspense>
           <form action={logout}>
             <button type="submit" className="h-14 text-sm text-muted">
-              Ieși din cont
+              Ieși<span className="max-[22.4rem]:sr-only"> din cont</span>
             </button>
           </form>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-lg flex-1 px-page pt-6 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
+      <main className="mx-auto w-full max-w-lg lg:max-w-5xl flex-1 px-page pt-6 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
         {children}
       </main>
       <BottomNav />

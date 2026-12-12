@@ -76,7 +76,7 @@ export function QrScanner({ onScan }: { onScan: (code: string) => void }) {
   return (
     <div
       ref={containerRef}
-      className="min-h-64 w-full glow-soft overflow-hidden rounded-inner bg-black"
+      className="min-h-64 w-full overflow-hidden rounded-inner bg-black"
     />
   );
 }

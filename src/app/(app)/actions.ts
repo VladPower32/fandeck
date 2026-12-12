@@ -35,6 +35,9 @@ const ERROR_MESSAGES: Record<string, string> = {
   no_spare_copy: "Nu mai ai un duplicat liber din acest card.",
   different_rarity: "Poți schimba doar carduri de aceeași raritate.",
   too_many_offers: "Poți avea cel mult 5 oferte deschise.",
+  already_owned: "Ai deja acest card.",
+  card_sold_out: "Toate exemplarele acestui card au fost date.",
+  not_enough_sparks: "Nu ai destule Scântei.",
   trade_unavailable: "Oferta nu mai este disponibilă.",
 };
 
@@ -73,7 +76,7 @@ export async function openPack(
       rarity: Rarity;
       serial: number;
       max_supply: number | null;
-      refund?: number; // missing until supabase/upgrade.sql has run
+      sparks?: number; // missing until supabase/upgrade.sql has run
     }[];
   };
   return {
@@ -88,7 +91,7 @@ export async function openPack(
         maxSupply: card.max_supply,
         artistName: artist?.name ?? "",
         color: artist?.color ?? "#6d70c9",
-        refund: card.refund ?? 0,
+        sparks: card.sparks ?? 0,
       };
     }),
   };
@@ -136,6 +139,18 @@ export async function redeemReward(
 
   revalidatePath("/", "layout");
   return { ok: true, data: null };
+}
+
+/** Makes a missing card from Scântei and returns its serial number. */
+export async function craftCard(cardId: string): Promise<ActionResult<number>> {
+  const { data, error } = await createAdminClient().rpc("craft_card", {
+    p_user_id: await getUserId(),
+    p_card_id: cardId,
+  });
+  if (error) return fail(error.message);
+
+  revalidatePath("/", "layout");
+  return { ok: true, data: data as number };
 }
 
 /** Runs one of the trade functions, which check the cards of both fans. */

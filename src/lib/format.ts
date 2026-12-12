@@ -7,4 +7,5 @@ export function count(n: number, one: string, many: string) {
 }
 
 export const points = (n: number) => count(n, "punct", "puncte");
+export const sparks = (n: number) => count(n, "Scânteie", "Scântei");
 export const days = (n: number) => count(n, "zi", "zile");

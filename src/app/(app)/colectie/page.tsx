@@ -3,12 +3,12 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { CardViewer } from "@/components/card-viewer";
 import { EmptyState } from "@/components/empty-state";
-import { MissingCard } from "@/components/game-card";
+import { MissingCardSlot } from "@/components/missing-card-slot";
 import { PageTransition } from "@/components/page-transition";
 import { ProgressBar } from "@/components/progress-bar";
 import { CollectionSkeleton } from "@/components/skeleton";
-import { getCollection } from "@/lib/data";
-import { count } from "@/lib/format";
+import { getCollection, getSparks } from "@/lib/data";
+import { count, sparks as formatSparks } from "@/lib/format";
 import { glow } from "@/lib/glow";
 
 export const metadata: Metadata = { title: "Colecție" };
@@ -25,7 +25,7 @@ export default function CollectionPage() {
 }
 
 async function Collection() {
-  const groups = await getCollection();
+  const [groups, sparks] = await Promise.all([getCollection(), getSparks()]);
   const cards = groups.flatMap((group) => group.cards);
   const ownedCount = cards.filter((card) => card.serials.length > 0).length;
 
@@ -35,10 +35,16 @@ async function Collection() {
         Ai {ownedCount} din {count(cards.length, "card", "carduri")}
       </p>
       <ProgressBar value={ownedCount} max={cards.length} />
+      {sparks !== null && (
+        <p className="mt-4">
+          Ai <strong className="text-accent">{formatSparks(sparks)}</strong>.
+          Apasă pe un card care îți lipsește ca să-l creezi.
+        </p>
+      )}
       <Link
         href="/schimburi"
         transitionTypes={["nav-forward"]}
-        className="btn btn-secondary mt-5 w-full"
+        className="btn btn-secondary mt-5 w-full lg:w-fit"
       >
         Schimbă duplicate cu alți fani
       </Link>
@@ -68,28 +74,29 @@ async function Collection() {
               {cards.length}
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {cards.map((card) =>
-              card.serials.length > 0 ? (
-                <CardViewer
-                  key={card.id}
-                  card={{
-                    title: card.title,
-                    artistName: artist.name,
-                    color: artist.color,
-                    rarity: card.rarity,
-                    maxSupply: card.max_supply,
-                  }}
-                  serials={card.serials}
-                />
-              ) : (
-                <MissingCard
-                  key={card.id}
-                  artistName={artist.name}
-                  rarity={card.rarity}
-                />
-              ),
-            )}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-5">
+            {cards.map(({ id, title, rarity, max_supply, serials }) => {
+              const card = {
+                title,
+                artistName: artist.name,
+                color: artist.color,
+                rarity,
+                maxSupply: max_supply,
+              };
+              return (
+                <MissingCardSlot
+                  key={id}
+                  cardId={id}
+                  card={card}
+                  balance={sparks}
+                  isOwned={serials.length > 0}
+                >
+                  {serials.length > 0 && (
+                    <CardViewer card={card} serials={serials} />
+                  )}
+                </MissingCardSlot>
+              );
+            })}
           </div>
         </section>
       ))}

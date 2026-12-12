@@ -56,7 +56,7 @@ async function Ranking({ searchParams }: Props) {
   }
 
   return (
-    <div style={glow(artist.color)}>
+    <div className="lg:max-w-2xl" style={glow(artist.color)}>
       <nav aria-label="Artiști" className="mt-5 flex flex-wrap gap-2">
         {artists.map(({ id, name, color }) => (
           <Link
@@ -68,7 +68,7 @@ async function Ranking({ searchParams }: Props) {
             style={glow(color)}
             className={`flex h-11 items-center rounded-full border px-4 text-sm font-medium ${
               id === artist.id
-                ? "glow-soft border-(--glow) bg-surface"
+                ? "border-(--glow) bg-surface"
                 : "border-border text-muted"
             }`}
           >
@@ -77,7 +77,7 @@ async function Ranking({ searchParams }: Props) {
         ))}
       </nav>
 
-      <section className="panel glow-soft mt-5 p-card">
+      <section className="panel mt-5 p-card">
         <p className="font-semibold text-balance">{message}</p>
         <p className="mt-2 text-sm text-muted">
           Primii {TOP} primesc acces anticipat la biletele {artist.name}. Se

@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { PageTransition } from "@/components/page-transition";
 import { ProgressBar } from "@/components/progress-bar";
-import { QuestCard } from "@/components/quest-card";
+import { QuestBoard } from "@/components/quest-board";
 import { ListSkeleton } from "@/components/skeleton";
 import { getQuests } from "@/lib/data";
 
@@ -14,7 +14,7 @@ export default function QuestsPage() {
   return (
     <PageTransition>
       <h1 className="text-5xl">Quests</h1>
-      <Suspense fallback={<ListSkeleton blocks={4} className="h-40" />}>
+      <Suspense fallback={<ListSkeleton blocks={4} className="h-28" />}>
         <QuestList />
       </Suspense>
     </PageTransition>
@@ -43,24 +43,14 @@ async function QuestList() {
           : `Ai făcut ${doneCount} din ${quests.length} azi`}
       </p>
       <ProgressBar value={doneCount} max={quests.length} />
+      <QuestBoard quests={quests} />
       <Link
         href="/clasament"
         transitionTypes={["nav-forward"]}
-        className="btn btn-secondary mt-5 w-full"
+        className="btn btn-secondary mt-section w-full lg:w-fit"
       >
         Vezi clasamentul fanilor
       </Link>
-      <div className="mt-6 flex flex-col gap-4">
-        {quests.map(({ quest, artist, isDone }, i) => (
-          <div
-            key={quest.id}
-            className="motion-safe:animate-rise"
-            style={{ animationDelay: `${Math.min(i, 6) * 60}ms` }}
-          >
-            <QuestCard quest={quest} artist={artist} isDone={isDone} />
-          </div>
-        ))}
-      </div>
     </>
   );
 }

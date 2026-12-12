@@ -212,6 +212,7 @@ update public.profiles
 set
   username = 'demo_fan',
   points = 340,
+  sparks = 60, -- enough to make one Rare card on stage
   streak_days = 12,
   last_active_date = (now() at time zone 'Europe/Bucharest')::date - 1,
   demo_force_rarity = 'epic'
@@ -295,8 +296,8 @@ join pool
   end)::public.card_rarity
   and pool.n = 1 + floor(s.pick * pool.size)::int;
 
--- demo_fan's 9 cards: Scara B twice, ready to trade on stage, and exactly one Rare, from Nova Rece, so the merch discount is
--- already unlocked and the Epic opened on stage is the first one.
+-- demo_fan's 9 cards: Scara B twice, ready to trade on stage, and exactly one Rare, from
+-- Nova Rece, so the merch discount is already unlocked and the Epic opened on stage is the first one.
 insert into seed_cards (opening_id, user_id, opened_at, card_id)
 select o.id, o.user_id, o.opened_at, c.id
 from (values

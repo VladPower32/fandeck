@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import {
   type ActionResult,
   completeQuest,
@@ -11,11 +11,26 @@ import {
 import { CheckMark } from "@/components/check-mark";
 import { QrScanner } from "@/components/qr-scanner";
 import { WatchQuest } from "@/components/watch-quest";
-import { days, points } from "@/lib/format";
+import { count, days, points } from "@/lib/format";
 import { glow } from "@/lib/glow";
 import type { Artist, Quest } from "@/lib/types";
 
-type QuestCardProps = { quest: Quest; artist: Artist | null; isDone: boolean };
+type QuestCardProps = {
+  quest: Quest;
+  artist: Artist | null;
+  isDone: boolean;
+  isOpen: boolean;
+  onOpen: () => void;
+};
+
+/** Says what the quest asks for; the button then says what happens on a tap. */
+function getTitle(quest: Quest) {
+  if (quest.type === "youtube_watch") {
+    return `${count(quest.min_seconds ?? 0, "secundă", "secunde")} din clip`;
+  }
+  if (quest.type === "concert_checkin") return "Ești la concert?";
+  return quest.title;
+}
 
 const buttonClass = "btn btn-primary w-full";
 
@@ -49,13 +64,28 @@ async function shareApp() {
   }
 }
 
-export function QuestCard({ quest, artist, isDone }: QuestCardProps) {
+/** A row in the list; the open one is larger and has the quest's action. */
+export function QuestCard({
+  quest,
+  artist,
+  isDone,
+  isOpen,
+  onOpen,
+}: QuestCardProps) {
   const [isWatching, setIsWatching] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
   const [reward, setReward] = useState<QuestReward>();
   const [error, setError] = useState<string>();
   const [isPending, startTransition] = useTransition();
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const isTapped = useRef(false);
   const isCompleted = isDone || reward !== undefined;
+
+  // The tapped row is gone once the quest is open, so move the focus to its title.
+  useEffect(() => {
+    if (isOpen && isTapped.current) titleRef.current?.focus();
+    isTapped.current = false;
+  }, [isOpen]);
 
   function submit(action: () => Promise<ActionResult<QuestReward> | null>) {
     setError(undefined);
@@ -75,43 +105,69 @@ export function QuestCard({ quest, artist, isDone }: QuestCardProps) {
     submit(() => completeQuest(quest.id, code));
   }
 
+  const title = getTitle(quest);
+  const icon = isCompleted ? (
+    <CheckMark />
+  ) : (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      className="size-6 shrink-0 text-glow"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={ICONS[quest.type]} />
+    </svg>
+  );
+
+  if (!isOpen) {
+    return (
+      <button
+        type="button"
+        aria-expanded={false}
+        onClick={() => {
+          isTapped.current = true;
+          setIsWatching(false);
+          setIsScanning(false);
+          onOpen();
+        }}
+        className="flex min-h-14 w-full items-center gap-3 py-2 text-left"
+        style={artist ? glow(artist.color) : undefined}
+      >
+        {icon}
+        <span
+          className={`min-w-0 flex-1 ${isCompleted ? "text-muted line-through" : "font-medium"}`}
+        >
+          {title}
+          {isCompleted && <span className="sr-only"> (terminat)</span>}
+        </span>
+        <span className="shrink-0 text-sm font-bold text-accent">
+          +{quest.points}
+        </span>
+      </button>
+    );
+  }
+
   return (
     <article
-      className={`panel flex flex-col gap-4 p-card ${isCompleted ? "" : "glow-soft"}`}
+      className="panel my-2 flex flex-col gap-4 p-card"
       style={artist ? glow(artist.color) : undefined}
     >
-      <div className="flex items-start gap-3">
-        <span
-          aria-hidden
-          className="grid size-12 shrink-0 place-items-center rounded-inner bg-(--glow)/15 text-glow"
+      <div className="flex items-center gap-3">
+        {icon}
+        <h3
+          ref={titleRef}
+          tabIndex={-1}
+          className="min-w-0 flex-1 text-xl outline-none"
         >
-          {isCompleted ? (
-            <CheckMark />
-          ) : (
-            <svg
-              viewBox="0 0 24 24"
-              className="size-6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d={ICONS[quest.type]} />
-            </svg>
-          )}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="float-right ml-3 text-sm font-bold text-accent">
-            +{points(quest.points)}
-          </p>
-          {artist && (
-            <p className="text-sm font-semibold text-glow">{artist.name}</p>
-          )}
-          <h3 className={`text-xl ${artist ? "clear-right pt-1" : ""}`}>
-            {quest.title}
-          </h3>
-        </div>
+          {title}
+        </h3>
+        <p className="shrink-0 text-sm font-bold text-accent">
+          +{quest.points}
+        </p>
       </div>
 
       {/* Outside the completed check, so that the clip keeps playing afterwards. */}
@@ -134,7 +190,7 @@ export function QuestCard({ quest, artist, isDone }: QuestCardProps) {
           initial={{ opacity: 0, scale: 0.85 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ type: "spring", stiffness: 380, damping: 20 }}
-          className="glow-strong rounded-card border border-(--glow)/40 bg-background/70 p-card text-center"
+          className="rounded-card border border-(--glow)/40 bg-background/70 p-card text-center"
         >
           <p className="font-display text-4xl font-extrabold tracking-tighter text-glow">
             +{points(reward.points_earned)}

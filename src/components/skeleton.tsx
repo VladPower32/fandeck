@@ -57,10 +57,11 @@ export function ListSkeleton({
 export function HomeSkeleton() {
   return (
     <Loading className="flex flex-col gap-4">
-      <div className="skeleton h-10 w-56 rounded-full" />
-      <div className={`${blockClass} h-52`} />
-      <div className={`${blockClass} h-24`} />
-      <div className={`${blockClass} h-72`} />
+      <div className="skeleton h-7 w-44 rounded-full" />
+      <div className={`${blockClass} mx-auto mt-4 h-56 w-40`} />
+      <div className="skeleton mx-auto mt-3 h-9 w-52 rounded-full" />
+      <div className={`${blockClass} mt-8 h-13`} />
+      <div className={`${blockClass} mt-6 h-72`} />
     </Loading>
   );
 }
@@ -71,7 +72,7 @@ export function CollectionSkeleton() {
       <div className="skeleton h-5 w-44 rounded-full" />
       <div className="skeleton mt-3 h-2 rounded-full" />
       <div className="skeleton mt-section mb-4 h-8 w-36 rounded-full" />
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-5">
         {Array.from({ length: 6 }, (_, i) => (
           <div key={i} className={`${blockClass} aspect-5/7`} />
         ))}

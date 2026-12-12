@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { CardBack, GameCard, RARITY_STYLE } from "@/components/game-card";
 import { ShareCardButton } from "@/components/share-card-button";
 import { TearablePack } from "@/components/tearable-pack";
-import { count, points } from "@/lib/format";
+import { count, sparks as formatSparks } from "@/lib/format";
 import { glow } from "@/lib/glow";
 import { RARITIES, type OpenedCard, type Rarity } from "@/lib/types";
 
@@ -118,14 +118,14 @@ export function PackReveal({
       {card && cards && (
         <>
           <div className="mb-4 flex h-8 items-center">
-            {card.refund > 0 && phase === "up" ? (
+            {card.sparks > 0 && phase === "up" ? (
               <motion.p
                 className="rounded-full bg-accent px-3.5 py-1 text-sm font-bold text-background"
                 initial={{ scale: 0.5, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 transition={{ type: "spring", stiffness: 400, damping: 16 }}
               >
-                Duplicat: +{points(card.refund)} înapoi
+                Duplicat: +{formatSparks(card.sparks)}
               </motion.p>
             ) : (
               <p
@@ -145,7 +145,7 @@ export function PackReveal({
           />
           <p role="status" className="sr-only">
             {isFaceUp
-              ? `${card.title}, ${card.artistName}, ${RARITY_STYLE[card.rarity].label}${card.refund > 0 ? `, duplicat, ${points(card.refund)} înapoi` : ""}`
+              ? `${card.title}, ${card.artistName}, ${RARITY_STYLE[card.rarity].label}${card.sparks > 0 ? `, duplicat, ${formatSparks(card.sparks)}` : ""}`
               : ""}
           </p>
           <div
@@ -334,9 +334,9 @@ function Summary({
   cards: OpenedCard[];
   onClose: () => void;
 }) {
-  const duplicates = cards.filter((card) => card.refund > 0);
+  const duplicates = cards.filter((card) => card.sparks > 0);
   const newCount = cards.length - duplicates.length;
-  const refund = duplicates.reduce((sum, card) => sum + card.refund, 0);
+  const sparks = duplicates.reduce((sum, card) => sum + card.sparks, 0);
   const rarest = getRarest(cards);
 
   return (
@@ -355,7 +355,7 @@ function Summary({
         {duplicates.length > 0 && (
           <p className="-mt-2 text-center font-semibold text-accent">
             {count(duplicates.length, "duplicat", "duplicate")}: +
-            {points(refund)} înapoi
+            {formatSparks(sparks)}
           </p>
         )}
         <ul className="flex flex-wrap justify-center gap-3">
@@ -373,9 +373,9 @@ function Summary({
               }}
             >
               <GameCard {...card} />
-              {card.refund > 0 && (
+              {card.sparks > 0 && (
                 <p className="mt-1.5 text-center text-xs font-semibold text-accent">
-                  Duplicat, +{card.refund}
+                  +{formatSparks(card.sparks)}
                 </p>
               )}
             </motion.li>

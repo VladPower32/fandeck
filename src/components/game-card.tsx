@@ -156,14 +156,16 @@ export function CardThumbnail({
   );
 }
 
-/** Stands in for a card the fan does not have: only its shape and rarity show. */
+/** Stands in for a card the fan does not have: a faint drawing, its name and rarity. */
 export function MissingCard({
+  title,
   artistName,
+  color,
   rarity,
-}: Pick<GameCardProps, "artistName" | "rarity">) {
+}: Pick<GameCardProps, "title" | "artistName" | "color" | "rarity">) {
   return (
     <article
-      aria-label={`Card ${RARITY_STYLE[rarity].label} de la ${artistName}, necolectat`}
+      aria-label={`${title}, card ${RARITY_STYLE[rarity].label} de la ${artistName}, necolectat`}
       className={`${frameClass} bg-[color-mix(in_oklab,var(--glow)_22%,var(--color-background))]`}
       style={glow(RARITY_STYLE[rarity].color)}
     >
@@ -171,12 +173,27 @@ export function MissingCard({
         <div className="flex opacity-60">
           <RarityBadge rarity={rarity} />
         </div>
-        <span
+        {hasArt(title) ? (
+          <div
+            aria-hidden
+            className="absolute inset-0 -z-10 mask-[linear-gradient(to_bottom,#000_55%,transparent_90%)] opacity-35 grayscale"
+          >
+            <CardArt title={title} color={color} />
+          </div>
+        ) : (
+          <span
+            aria-hidden
+            className="absolute inset-0 -z-10 grid place-items-center font-display text-[60cqw] leading-none font-extrabold text-surface-raised"
+          >
+            ?
+          </span>
+        )}
+        <p
           aria-hidden
-          className="absolute inset-0 -z-10 grid place-items-center font-display text-[60cqw] leading-none font-extrabold text-surface-raised"
+          className="font-display text-[max(1rem,10cqw)] leading-tight font-extrabold tracking-tight text-muted"
         >
-          ?
-        </span>
+          {title}
+        </p>
       </div>
     </article>
   );

@@ -2,11 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { createTrade } from "@/app/(app)/actions";
-import { RARITY_STYLE } from "@/components/game-card";
+import { CardThumbnail } from "@/components/game-card";
 import type { TradeCard } from "@/lib/community";
-
-const describe = (card: TradeCard) =>
-  `${card.title} · ${card.artistName} (${RARITY_STYLE[card.rarity].label})`;
 
 /** Offers a duplicate for a card of the same rarity; missing cards are listed first. */
 export function TradeForm({ cards }: { cards: TradeCard[] }) {
@@ -45,37 +42,28 @@ export function TradeForm({ cards }: { cards: TradeCard[] }) {
           if (!result.ok) setError(result.error);
         });
       }}
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-5"
     >
-      <label className="flex flex-col gap-2 text-sm font-medium">
-        Dai
-        <select
-          value={given.id}
-          onChange={(event) => setGivenId(event.target.value)}
-          className="field w-full min-w-0"
-        >
-          {spares.map((card) => (
-            <option key={card.id} value={card.id}>
-              {describe(card)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="flex flex-col gap-2 text-sm font-medium">
-        Primești
-        <select
-          value={wanted.id}
-          onChange={(event) => setWantedId(event.target.value)}
-          className="field w-full min-w-0"
-        >
-          {options.map((card) => (
-            <option key={card.id} value={card.id}>
-              {describe(card)}
-              {card.owned === 0 ? " · îți lipsește" : ""}
-            </option>
-          ))}
-        </select>
-      </label>
+      <CardPicker
+        legend="Dai"
+        name="given"
+        cards={spares}
+        chosen={given}
+        onChoose={setGivenId}
+      />
+      <CardPicker
+        // Back to the first card when the rarity changes
+        key={given.rarity}
+        legend="Primești"
+        name="wanted"
+        cards={options}
+        chosen={wanted}
+        onChoose={setWantedId}
+      />
+      <p className="text-center text-balance">
+        Dai <strong>{given.title}</strong> și primești{" "}
+        <strong>{wanted.title}</strong>.
+      </p>
       <button type="submit" disabled={isPending} className="btn btn-primary">
         {isPending ? "Se publică…" : "Publică oferta"}
       </button>
@@ -85,5 +73,48 @@ export function TradeForm({ cards }: { cards: TradeCard[] }) {
         </p>
       )}
     </form>
+  );
+}
+
+/** A row of cards to swipe through, of which one is chosen. */
+function CardPicker({
+  legend,
+  name,
+  cards,
+  chosen,
+  onChoose,
+}: {
+  legend: string;
+  name: string;
+  cards: TradeCard[];
+  chosen: TradeCard;
+  onChoose: (id: string) => void;
+}) {
+  return (
+    <fieldset className="min-w-0">
+      <legend className="mb-2 font-semibold">{legend}</legend>
+      <div className="-mx-card flex snap-x scroll-px-card gap-2 overflow-x-auto px-card pb-2">
+        {cards.map((card) => (
+          <label
+            key={card.id}
+            className="relative w-28 shrink-0 cursor-pointer snap-start rounded-card border-2 border-transparent p-2 text-center has-checked:border-accent has-checked:bg-surface-raised has-focus-visible:outline-2 has-focus-visible:outline-accent"
+          >
+            <input
+              type="radio"
+              name={name}
+              checked={card.id === chosen.id}
+              onChange={() => onChoose(card.id)}
+              className="sr-only"
+            />
+            <CardThumbnail {...card} />
+            {name === "wanted" && card.owned === 0 && (
+              <span className="mt-1 block text-xs font-semibold text-accent">
+                Îți lipsește
+              </span>
+            )}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }

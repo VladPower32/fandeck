@@ -49,7 +49,7 @@ async function Trades() {
       {trades.mine.length > 0 && (
         <section className="mt-section">
           <h2 className="mb-4 text-3xl">Ofertele tale</h2>
-          <ul className="flex flex-col gap-4">
+          <ul className="grid gap-4 lg:grid-cols-2">
             {trades.mine.map((offer) => (
               <Offer
                 key={offer.id}
@@ -72,7 +72,7 @@ async function Trades() {
             text="Publică tu prima ofertă."
           />
         ) : (
-          <ul className="flex flex-col gap-4">
+          <ul className="grid gap-4 lg:grid-cols-2">
             {trades.others.map((offer) => (
               <Offer
                 key={offer.id}

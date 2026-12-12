@@ -153,6 +153,50 @@ export async function getCollection() {
   }));
 }
 
+/** The fan's Scântei, or null while the database does not have supabase/upgrade.sql. */
+export async function getSparks() {
+  const userId = await getUserId();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("sparks")
+    .eq("id", userId)
+    .single<{ sparks: number }>();
+  return error ? null : data.sparks;
+}
+
+/** The cards the fan got last, newest first, ready for GameCard. */
+export async function getLatestCards(limit: number) {
+  const userId = await getUserId();
+  const supabase = await createClient();
+  const [latest, collection] = await Promise.all([
+    supabase
+      .from("user_cards")
+      .select("card_id, serial")
+      .eq("user_id", userId)
+      .order("obtained_at", { ascending: false })
+      .order("id")
+      .limit(limit)
+      .overrideTypes<{ card_id: string; serial: number }[], { merge: false }>(),
+    getCollection(),
+  ]);
+
+  return unwrap(latest).flatMap(({ card_id, serial }) =>
+    collection.flatMap(({ artist, cards }) =>
+      cards
+        .filter(({ id }) => id === card_id)
+        .map(({ title, rarity, max_supply }) => ({
+          title,
+          rarity,
+          serial,
+          maxSupply: max_supply,
+          artistName: artist.name,
+          color: artist.color,
+        })),
+    ),
+  );
+}
+
 /** Every reward with its conditions, checked by the same rules as redeem_reward. */
 export async function getRewards() {
   const userId = await getUserId();

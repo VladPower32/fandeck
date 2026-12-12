@@ -54,6 +54,6 @@ export type OpenedCard = {
   maxSupply: number | null;
   artistName: string;
   color: string;
-  /** Points given back because the fan already had this card; 0 for a new one. */
-  refund: number;
+  /** Scântei received because the fan already had this card; 0 for a new one. */
+  sparks: number;
 };

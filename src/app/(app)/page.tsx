@@ -7,6 +7,7 @@ import { Countdown } from "@/components/countdown";
 import { DemoPoints } from "@/components/demo-points";
 import { EmptyState } from "@/components/empty-state";
 import { Flame } from "@/components/flame";
+import { GameCard } from "@/components/game-card";
 import { PackArt } from "@/components/pack-art";
 import { PackOpener } from "@/components/pack-opener";
 import { PageTransition } from "@/components/page-transition";
@@ -14,6 +15,7 @@ import { ProgressBar } from "@/components/progress-bar";
 import { HomeSkeleton } from "@/components/skeleton";
 import {
   getArtists,
+  getLatestCards,
   getPacks,
   getPacksUntilLegendary,
   getProfile,
@@ -44,164 +46,197 @@ export default function HomePage() {
 }
 
 async function HomeContent() {
-  const [profile, allPacks, artists, quests, untilLegendary, isDemo] = await Promise.all([
+  const [
+    profile,
+    allPacks,
+    artists,
+    quests,
+    latestCards,
+    untilLegendary,
+    isDemo,
+  ] = await Promise.all([
     getProfile(),
     getPacks(),
     getArtists(),
     getQuests(),
+    getLatestCards(2),
     getPacksUntilLegendary(),
     isDemoAccount(),
   ]);
   const packs = getShopPacks(allPacks);
-  const liveDrop = packs.find(
-    (pack) => pack.ends_at !== null && pack.remaining > 0 && !isExpired(pack),
-  );
+  // A live drop when there is one, otherwise the cheapest pack still on sale.
+  const featured =
+    packs.find((pack) => pack.remaining > 0 && !isExpired(pack)) ?? packs[0];
+  const others = packs.filter((pack) => pack !== featured);
+  const colorOf = (pack: Pack) =>
+    artists.find((artist) => artist.id === pack.artist_id)?.color ??
+    DEFAULT_PACK_COLOR;
+  const canOpen = featured && featured.cost_points <= profile.points;
 
   return (
     <>
       <AutoRefresh />
-      <h1 className="text-4xl wrap-anywhere">Salut, {profile.username}</h1>
-
-      <div className="mt-6 flex flex-col gap-4">
-        {liveDrop && (
-          <LiveDrop
-            pack={liveDrop}
-            color={artists.find(({ id }) => id === liveDrop.artist_id)?.color}
-          />
-        )}
-        <StreakCard profile={profile} />
-        <NextPack
-          balance={profile.points}
-          packs={allPacks.filter(
-            (pack) => pack.remaining > 0 && !isExpired(pack),
-          )}
-        />
-        <TodaysQuests quests={quests} />
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="min-w-0 text-2xl wrap-anywhere">
+          Salut, {profile.username}
+        </h1>
+        <p className="flex shrink-0 items-center gap-1.5 font-semibold">
+          <Flame isLit={profile.streakDays > 0} className="w-5" />
+          <span className="sr-only">Streak: </span>
+          {days(profile.streakDays)}
+        </p>
       </div>
 
-      <section id="pachete" className="mt-section flex flex-col gap-4">
-        <h2 className="text-3xl">Magazin de pachete</h2>
-        {untilLegendary !== null && (
-          <LegendaryCountdown packsLeft={untilLegendary} />
-        )}
-        {packs.length === 0 && (
-          <EmptyState
-            title="Niciun pachet acum"
-            text="Strânge puncte până apare următorul."
+      <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-16">
+        {featured ? (
+          <FeaturedPack
+            pack={featured}
+            color={colorOf(featured)}
+            balance={profile.points}
+            cards={latestCards}
           />
+        ) : (
+          <div className="mt-6">
+            <EmptyState
+              title="Niciun pachet acum"
+              text="Strânge puncte până apare următorul."
+            />
+          </div>
         )}
-        {packs.map((pack) => {
-          const color =
-            artists.find((artist) => artist.id === pack.artist_id)?.color ??
-            DEFAULT_PACK_COLOR;
-          return (
-            <article
-              key={pack.id}
-              className="panel glow-soft flex items-center gap-5 p-card"
-              style={glow(color)}
-            >
-              <div className="glow-strong w-28 shrink-0 -rotate-3 rounded-[7px]">
-                <PackArt name={pack.name} color={color} />
-              </div>
-              <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-                <h3 className="text-xl">{pack.name}</h3>
-                <p className="text-sm text-muted">
-                  {count(pack.cards_per_pack, "card", "carduri")}
-                  {pack.ends_at !== null && !isExpired(pack) && (
-                    <span className="font-semibold text-glow tabular-nums">
-                      {" "}
-                      · încă <Countdown endsAt={pack.ends_at} />
-                    </span>
-                  )}
-                </p>
-                <p className="font-display text-2xl font-extrabold tracking-tight">
-                  {points(pack.cost_points)}
-                </p>
-                <div>
-                  <p className="mb-1.5 text-sm text-muted tabular-nums">
-                    Mai sunt {pack.remaining}/{pack.total_supply}
-                  </p>
-                  <ProgressBar
-                    value={pack.remaining}
-                    max={pack.total_supply}
-                    className="h-1.5"
-                  />
-                </div>
-                <PackOpener
+
+        <div>
+          <TodaysQuests
+            quests={quests}
+            profile={profile}
+            isMainAction={!canOpen}
+          />
+
+          {(others.length > 0 || untilLegendary !== null) && (
+            <section className="mt-section flex flex-col gap-5">
+              <h2 className="text-3xl">
+                {others.length > 0 ? "Alte pachete" : "Șansele tale"}
+              </h2>
+              {others.map((pack) => (
+                <ShopPack
+                  key={pack.id}
                   pack={pack}
-                  color={color}
-                  isExpired={isExpired(pack)}
+                  color={colorOf(pack)}
                   balance={profile.points}
                 />
-              </div>
-            </article>
-          );
-        })}
-      </section>
+              ))}
+              {untilLegendary !== null && (
+                <LegendaryCountdown packsLeft={untilLegendary} />
+              )}
+            </section>
+          )}
 
-      {isDemo && (
-        <div className="mt-section">
-          <DemoPoints />
+          {isDemo && (
+            <div className="mt-section">
+              <DemoPoints />
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </>
   );
 }
 
-/** Shown above everything else while an artist's drop is running. */
-function LiveDrop({ pack, color }: { pack: Pack; color?: string }) {
+type PackProps = { pack: Pack; color: string; balance: number };
+
+/**
+ * The pack to open now, between the cards the fan got last. It has no key on purpose:
+ * when another pack takes its place, the one being opened stays on screen.
+ */
+function FeaturedPack({
+  pack,
+  color,
+  balance,
+  cards,
+}: PackProps & { cards: Awaited<ReturnType<typeof getLatestCards>> }) {
+  const isLive = pack.ends_at !== null && !isExpired(pack);
+
   return (
-    <a
-      href="#pachete"
-      className="panel glow-strong flex items-center gap-4 border-(--glow) p-card motion-safe:animate-rise"
-      style={color ? glow(color) : undefined}
+    <section
+      aria-label={pack.name}
+      className="-mx-page mt-4 overflow-x-clip px-page pt-4 text-center lg:sticky lg:top-6 lg:mx-0 lg:pt-10"
+      style={glow(color)}
     >
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2 text-sm font-bold text-glow">
+      <div
+        aria-hidden
+        className="relative mx-auto w-40 motion-safe:animate-rise"
+      >
+        {cards.map((card, i) => (
+          <div
+            key={`${card.title}-${card.serial}`}
+            className={`absolute top-5 w-32 ${i === 0 ? "-left-18 -rotate-12" : "-right-18 rotate-12"}`}
+          >
+            <GameCard {...card} />
+          </div>
+        ))}
+        <div className="relative glow-strong rounded-[10px]">
+          <PackArt name={pack.name} color={color} />
+        </div>
+      </div>
+
+      {isLive && (
+        <p className="mt-7 flex items-center justify-center gap-2.5 font-bold text-glow tabular-nums">
           <span
             aria-hidden
             className="size-2.5 rounded-full bg-(--glow) motion-safe:animate-pulse"
           />
-          LIVE ACUM
-        </span>
-        <span className="mt-1 block font-display text-2xl leading-tight font-extrabold tracking-tight">
-          {pack.name}
-        </span>
-        <span className="mt-1 block text-sm text-muted">
-          Mai sunt {count(pack.remaining, "pachet", "pachete")}
-        </span>
-      </span>
-      <span className="shrink-0 font-display text-4xl font-extrabold tracking-tight tabular-nums">
-        <Countdown endsAt={pack.ends_at!} />
-      </span>
-    </a>
+          Live, încă <Countdown endsAt={pack.ends_at!} />
+        </p>
+      )}
+      <h2 className={`${isLive ? "mt-1" : "mt-7"} text-4xl`}>{pack.name}</h2>
+      <p className="mt-2 text-balance text-muted">
+        {count(pack.cards_per_pack, "card", "carduri")} la{" "}
+        {points(pack.cost_points)}. Mai sunt{" "}
+        {count(pack.remaining, "pachet", "pachete")}.
+      </p>
+      <div className="mt-5 flex flex-col gap-3">
+        {balance < pack.cost_points && (
+          <ProgressBar value={balance} max={pack.cost_points} />
+        )}
+        <PackOpener
+          pack={pack}
+          color={color}
+          isExpired={isExpired(pack)}
+          balance={balance}
+        />
+      </div>
+    </section>
   );
 }
 
-function StreakCard({ profile }: { profile: Profile }) {
-  const { streakDays, isActiveToday } = profile;
-  const isLit = streakDays > 0;
-  const [number, ...unit] = days(streakDays).split(" ");
-
-  let message = `Fă un quest azi ca să ajungi la ${days(streakDays + 1)}.`;
-  if (isActiveToday) message = "Ai fost activ azi. Streak-ul e în siguranță.";
-  else if (!isLit) message = "Fă un quest azi ca să aprinzi flacăra.";
-
+function ShopPack({ pack, color, balance }: PackProps) {
   return (
-    <section
-      aria-label="Streak"
-      className="panel glow-soft flex items-center gap-5 p-6 motion-safe:animate-rise"
-      style={glow(isLit ? "var(--color-flame)" : "var(--color-border)")}
+    <article
+      className="panel flex items-center gap-5 p-card"
+      style={glow(color)}
     >
-      <Flame isLit={isLit} className="w-24 shrink-0" />
-      <div className="min-w-0">
-        <p className="font-display leading-none font-extrabold tracking-tighter">
-          <span className="text-8xl">{number}</span>{" "}
-          <span className="ml-1 text-3xl text-glow">{unit.join(" ")}</span>
-        </p>
-        <p className="mt-3 text-sm text-muted">{message}</p>
+      <div className="glow-strong w-28 shrink-0 -rotate-3 rounded-[7px]">
+        <PackArt name={pack.name} color={color} />
       </div>
-    </section>
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+        <h3 className="text-xl">{pack.name}</h3>
+        {pack.ends_at !== null && !isExpired(pack) && (
+          <p className="text-sm font-semibold text-glow tabular-nums">
+            Live, încă <Countdown endsAt={pack.ends_at} />
+          </p>
+        )}
+        <p className="text-sm text-muted">
+          {count(pack.cards_per_pack, "card", "carduri")} la{" "}
+          {points(pack.cost_points)}. Mai sunt{" "}
+          {count(pack.remaining, "pachet", "pachete")}.
+        </p>
+        <PackOpener
+          pack={pack}
+          color={color}
+          isExpired={isExpired(pack)}
+          balance={balance}
+        />
+      </div>
+    </article>
   );
 }
 
@@ -210,7 +245,7 @@ const PACKS_PER_LEGENDARY = 10; // as in packs_until_legendary in schema.sql
 /** The drop rates, as in open_pack in schema.sql, and the guarantee on top of them. */
 function LegendaryCountdown({ packsLeft }: { packsLeft: number }) {
   return (
-    <div className="panel p-card" style={glow("var(--color-rarity-legendary)")}>
+    <div style={glow("var(--color-rarity-legendary)")}>
       <p className="font-semibold">
         {packsLeft === 1 ? (
           <span className="text-glow">
@@ -236,50 +271,24 @@ function LegendaryCountdown({ packsLeft }: { packsLeft: number }) {
   );
 }
 
-/** Progress towards the cheapest pack the fan cannot afford yet. */
-function NextPack({ balance, packs }: { balance: number; packs: Pack[] }) {
-  if (packs.length === 0) return null;
-  const next = packs.find((pack) => pack.cost_points > balance); // sorted by cost
-  const affordable = packs.filter((pack) => pack.cost_points <= balance).length;
-
-  return (
-    <section
-      aria-label="Următorul pachet"
-      className="panel p-card motion-safe:animate-rise [animation-delay:80ms]"
-    >
-      <p className="font-semibold text-balance">
-        {next ? (
-          <>
-            Mai ai{" "}
-            <span className="text-accent">
-              {points(next.cost_points - balance)}
-            </span>{" "}
-            până la următorul pachet
-          </>
-        ) : (
-          "Ai destule puncte pentru orice pachet"
-        )}
-      </p>
-      <div className="mt-3">
-        <ProgressBar value={balance} max={next?.cost_points ?? balance} />
-      </div>
-      <div className="mt-2 flex justify-between gap-3 text-sm text-muted">
-        <span>{next?.name}</span>
-        {affordable > 0 && (
-          <a href="#pachete" className="shrink-0 font-semibold text-accent">
-            Deschide unul acum
-          </a>
-        )}
-      </div>
-    </section>
-  );
-}
-
 /** A short list: at least two finished quests, when there are any, then open ones. */
-function TodaysQuests({ quests }: { quests: Quests }) {
+function TodaysQuests({
+  quests,
+  profile,
+  isMainAction,
+}: {
+  quests: Quests;
+  profile: Profile;
+  isMainAction: boolean;
+}) {
   if (quests.length === 0) {
     return (
-      <EmptyState title="Niciun quest azi" text="Revino mâine pentru altele." />
+      <div className="mt-section">
+        <EmptyState
+          title="Niciun quest azi"
+          text="Revino mâine pentru altele."
+        />
+      </div>
     );
   }
 
@@ -290,14 +299,21 @@ function TodaysQuests({ quests }: { quests: Quests }) {
     ...open,
   ].slice(0, QUESTS_SHOWN);
 
+  let message = `Fă un quest azi ca să ajungi la ${days(profile.streakDays + 1)}.`;
+  if (profile.isActiveToday)
+    message = "Ai fost activ azi. Streak-ul e în siguranță.";
+  else if (profile.streakDays === 0)
+    message = "Fă un quest azi ca să aprinzi flacăra.";
+
   return (
-    <section className="panel p-card motion-safe:animate-rise [animation-delay:160ms]">
+    <section className="mt-section">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-2xl">Quest-urile de azi</h2>
+        <h2 className="text-3xl">Quest-urile de azi</h2>
         <p className="text-sm text-muted tabular-nums">
           {done.length}/{quests.length}
         </p>
       </div>
+      <p className="mt-2 text-sm text-muted">{message}</p>
       <ul className="mt-3 divide-y divide-border">
         {shown.map(({ quest, artist, isDone }, i) => (
           <li
@@ -328,7 +344,7 @@ function TodaysQuests({ quests }: { quests: Quests }) {
       <Link
         href="/quests"
         transitionTypes={["nav-forward"]}
-        className={`btn mt-3 ${open.length > 0 ? "btn-primary" : "btn-secondary"}`}
+        className={`btn mt-3 ${open.length > 0 && isMainAction ? "btn-primary" : "btn-secondary"}`}
       >
         {open.length > 0 ? "Fă un quest" : "Vezi toate quest-urile"}
       </Link>

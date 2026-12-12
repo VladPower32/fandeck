@@ -51,13 +51,13 @@ async function Rewards() {
         {count(rewards.length, "recompensă", "recompense")}
       </p>
       <ProgressBar value={unlockedCount} max={rewards.length} />
-      <ul className="mt-6 flex flex-col gap-4">
+      <ul className="mt-6 grid gap-4 lg:grid-cols-2">
         {rewards.map((reward, i) => (
           <li
             key={reward.id}
             className={`flex flex-col gap-4 p-card motion-safe:animate-rise ${
               reward.isUnlocked
-                ? "panel glow-soft"
+                ? "panel"
                 : "rounded-card border border-border bg-surface"
             }`}
             style={{
