@@ -39,6 +39,7 @@ export function QuestCard({ quest, artist, isDone }: QuestCardProps) {
   const [reward, setReward] = useState<QuestReward>();
   const [error, setError] = useState<string>();
   const [isPending, startTransition] = useTransition();
+  const isCompleted = isDone || reward !== undefined;
 
   function submit(action: () => Promise<ActionResult<QuestReward> | null>) {
     setError(undefined);
@@ -70,34 +71,44 @@ export function QuestCard({ quest, artist, isDone }: QuestCardProps) {
         </p>
       </div>
 
-      {isDone || reward ? (
-        <p role="status" className="text-sm text-muted">
-          {reward
-            ? `Ai primit ${points(reward.points_earned)}. Streak: ${days(reward.streak_days)}.`
-            : "Completat azi"}
-        </p>
+      {/* Outside the completed check, so that the clip keeps playing afterwards. */}
+      {isWatching && (
+        <WatchQuest
+          questId={quest.id}
+          videoId={quest.youtube_video_id ?? ""}
+          minSeconds={quest.min_seconds ?? 0}
+          isPending={isPending}
+          isDone={isCompleted}
+          onWatched={(token, seconds) =>
+            submit(() => completeWatchQuest(quest.id, token, seconds))
+          }
+        />
+      )}
+
+      {reward && (
+        <div role="status" className="rounded-xl bg-surface p-4">
+          <p className="text-xl font-bold text-accent">
+            +{points(reward.points_earned)}
+          </p>
+          <p className="mt-1 text-sm">
+            Streak: {days(reward.streak_days)} · Total: {points(reward.points)}
+          </p>
+        </div>
+      )}
+
+      {isCompleted ? (
+        !reward && <p className="text-sm text-muted">Completat azi</p>
       ) : (
         <>
-          {quest.type === "youtube_watch" &&
-            (isWatching ? (
-              <WatchQuest
-                questId={quest.id}
-                videoId={quest.youtube_video_id ?? ""}
-                minSeconds={quest.min_seconds ?? 0}
-                isPending={isPending}
-                onClaim={(token, seconds) =>
-                  submit(() => completeWatchQuest(quest.id, token, seconds))
-                }
-              />
-            ) : (
-              <button
-                type="button"
-                onClick={() => setIsWatching(true)}
-                className={buttonClass}
-              >
-                Urmărește clipul
-              </button>
-            ))}
+          {quest.type === "youtube_watch" && !isWatching && (
+            <button
+              type="button"
+              onClick={() => setIsWatching(true)}
+              className={buttonClass}
+            >
+              Urmărește clipul
+            </button>
+          )}
 
           {quest.type === "concert_checkin" && (
             <form

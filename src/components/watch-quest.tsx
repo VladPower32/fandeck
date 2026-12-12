@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { startWatching } from "@/app/(app)/actions";
 import { loadYouTube, PLAYING, type YouTubePlayer } from "@/lib/youtube";
 
@@ -9,21 +9,30 @@ type WatchQuestProps = {
   videoId: string;
   minSeconds: number;
   isPending: boolean;
-  onClaim: (token: string, secondsWatched: number) => void;
+  isDone: boolean;
+  onWatched: (token: string, secondsWatched: number) => void;
 };
 
-/** Plays the clip and counts only the seconds in which it is actually playing. */
+/**
+ * Plays the clip, counts only the seconds in which it is actually playing, and
+ * calls onWatched by itself once minSeconds is reached.
+ */
 export function WatchQuest({
   questId,
   videoId,
   minSeconds,
   isPending,
-  onClaim,
+  isDone,
+  onWatched,
 }: WatchQuestProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [token, setToken] = useState<string>();
   const [seconds, setSeconds] = useState(0);
   const [hasError, setHasError] = useState(false);
+
+  const reportWatched = useEffectEvent((token: string, watched: number) => {
+    if (!isDone) onWatched(token, watched);
+  });
 
   useEffect(() => {
     // YouTube replaces this element with its iframe, so React must not own it.
@@ -32,7 +41,10 @@ export function WatchQuest({
 
     let player: YouTubePlayer | undefined;
     let isCancelled = false;
-    let tokenState: "none" | "requested" | "ready" = "none";
+    let isTokenRequested = false;
+    let sessionToken: string | undefined;
+    // The first tick after the server's start may come early, so it counts as 0.
+    let watched = -1;
 
     loadYouTube()
       .then((YT) => {
@@ -53,13 +65,15 @@ export function WatchQuest({
 
       // Counting starts after the server has recorded the start, so the server's
       // elapsed time is never shorter than ours.
-      if (tokenState === "ready") {
-        setSeconds((s) => s + 1);
-      } else if (tokenState === "none") {
-        tokenState = "requested";
+      if (sessionToken) {
+        watched += 1;
+        setSeconds(watched);
+        if (watched === minSeconds) reportWatched(sessionToken, watched);
+      } else if (!isTokenRequested) {
+        isTokenRequested = true;
         startWatching(questId).then(
           (value) => {
-            tokenState = "ready";
+            sessionToken = value;
             setToken(value);
             setSeconds(0); // a new session, e.g. after leaving the page and returning
           },
@@ -74,7 +88,7 @@ export function WatchQuest({
       player?.destroy();
       target.remove();
     };
-  }, [questId, videoId]);
+  }, [questId, videoId, minSeconds]);
 
   if (hasError) {
     return (
@@ -92,24 +106,32 @@ export function WatchQuest({
         ref={containerRef}
         className="aspect-video w-full overflow-hidden rounded-xl bg-black"
       />
-      <progress
-        value={Math.min(seconds, minSeconds)}
-        max={minSeconds}
-        aria-label="Timp vizionat"
-        className="h-2 w-full appearance-none overflow-hidden rounded-full bg-border [&::-moz-progress-bar]:bg-accent [&::-webkit-progress-bar]:bg-border [&::-webkit-progress-value]:bg-accent"
-      />
-      <button
-        type="button"
-        disabled={!isReady || isPending}
-        onClick={() => token && onClaim(token, seconds)}
-        className="h-12 rounded-xl bg-accent font-semibold text-accent-foreground disabled:bg-border disabled:text-muted"
-      >
-        {isPending
-          ? "Se încarcă…"
-          : isReady
-            ? "Revendică punctele"
-            : `${seconds}/${minSeconds} secunde vizionate`}
-      </button>
+      {!isDone && (
+        <>
+          <progress
+            value={Math.min(seconds, minSeconds)}
+            max={minSeconds}
+            aria-label="Timp vizionat"
+            className="h-2 w-full appearance-none overflow-hidden rounded-full bg-border [&::-moz-progress-bar]:bg-accent [&::-webkit-progress-bar]:bg-border [&::-webkit-progress-value]:bg-accent"
+          />
+          {isReady && !isPending ? (
+            // Only reachable when the automatic call has failed.
+            <button
+              type="button"
+              onClick={() => onWatched(token, seconds)}
+              className="h-12 rounded-xl bg-accent font-semibold text-accent-foreground"
+            >
+              Încearcă din nou
+            </button>
+          ) : (
+            <p className="text-sm text-muted tabular-nums">
+              {isPending
+                ? "Se adaugă punctele…"
+                : `${seconds}/${minSeconds} secunde vizionate`}
+            </p>
+          )}
+        </>
+      )}
     </div>
   );
 }
