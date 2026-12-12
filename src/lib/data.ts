@@ -14,13 +14,13 @@ import {
   type Reward,
 } from "@/lib/types";
 
-function unwrap<T>(result: { data: T | null; error: PostgrestError | null }) {
+export function unwrap<T>(result: { data: T | null; error: PostgrestError | null }) {
   if (result.error) throw new Error(result.error.message);
   return result.data as T;
 }
 
 /** Calendar day in Romania, matching the day used by complete_quest. */
-function dayInRomania(daysAgo = 0) {
+export function dayInRomania(daysAgo = 0) {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Bucharest",
   }).format(Date.now() - daysAgo * 24 * 60 * 60 * 1000);

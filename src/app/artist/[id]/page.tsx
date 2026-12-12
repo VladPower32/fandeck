@@ -1,0 +1,95 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { ActivityChart } from "@/components/activity-chart";
+import { Skeleton } from "@/components/skeleton";
+import { getArtistDashboard } from "@/lib/artist-dashboard";
+
+export const metadata: Metadata = { title: "Dashboard artist" };
+
+const panelClass = "rounded-2xl bg-surface p-6";
+
+export default function ArtistPage({ params }: PageProps<"/artist/[id]">) {
+  return (
+    <Suspense fallback={<Skeleton blocks={3} className="h-40" />}>
+      <Dashboard params={params} />
+    </Suspense>
+  );
+}
+
+async function Dashboard({
+  params,
+}: Pick<PageProps<"/artist/[id]">, "params">) {
+  const dashboard = await getArtistDashboard((await params).id);
+  if (!dashboard) notFound();
+
+  const stats = [
+    { label: "Fani unici", value: dashboard.uniqueFans },
+    { label: "Minute ascultate", value: dashboard.minutesWatched },
+    { label: "Check-in-uri la concerte", value: dashboard.concertCheckins },
+  ];
+
+  return (
+    <>
+      <h1 className="text-3xl font-bold">{dashboard.artist.name}</h1>
+
+      <dl className="mt-6 grid gap-4 sm:grid-cols-3">
+        {stats.map(({ label, value }) => (
+          <div key={label} className={panelClass}>
+            <dt className="text-sm text-muted">{label}</dt>
+            <dd className="mt-1 text-4xl font-semibold">
+              {value.toLocaleString("ro-RO")}
+            </dd>
+          </div>
+        ))}
+      </dl>
+
+      <div className="mt-4 grid items-start gap-4 lg:grid-cols-3">
+        <section className={`${panelClass} min-w-0 lg:col-span-2`}>
+          <h2 className="text-lg font-semibold">
+            Activitate în ultimele 30 de zile
+          </h2>
+          <p className="mt-1 mb-4 text-sm text-muted">
+            Quest-uri completate pe zi
+          </p>
+          <ActivityChart activity={dashboard.activity} />
+        </section>
+
+        <section className={panelClass}>
+          <h2 className="text-lg font-semibold">Top 10 fani</h2>
+          <p className="mt-1 mb-3 text-sm text-muted">
+            După punctele câștigate la quest-urile artistului
+          </p>
+          {dashboard.topFans.length === 0 ? (
+            <p className="text-sm">Niciun fan activ încă.</p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead className="text-muted">
+                <tr>
+                  <th className="w-8 py-2 text-left font-medium">#</th>
+                  <th className="text-left font-medium">Fan</th>
+                  <th className="text-right font-medium">Quest-uri</th>
+                  <th className="text-right font-medium">Puncte</th>
+                </tr>
+              </thead>
+              <tbody className="tabular-nums">
+                {dashboard.topFans.map((fan, i) => (
+                  <tr key={fan.id} className="border-t border-border">
+                    <td className="py-2 text-muted">{i + 1}</td>
+                    <td className="max-w-32 truncate font-medium">
+                      {fan.username}
+                    </td>
+                    <td className="text-right text-muted">{fan.quests}</td>
+                    <td className="text-right font-semibold">
+                      {fan.points.toLocaleString("ro-RO")}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,24 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { ArtistNav } from "@/components/artist-nav";
+import { getArtists } from "@/lib/data";
+
+export default function ArtistLayout({ children }: LayoutProps<"/artist">) {
+  return (
+    <div className="mx-auto w-full max-w-6xl px-6 py-6">
+      <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
+        <Link href="/" className="text-lg font-bold text-accent">
+          FanDeck
+        </Link>
+        <Suspense fallback={<div className="h-10" />}>
+          <Artists />
+        </Suspense>
+      </header>
+      <main>{children}</main>
+    </div>
+  );
+}
+
+async function Artists() {
+  return <ArtistNav artists={await getArtists()} />;
+}

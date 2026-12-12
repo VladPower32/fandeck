@@ -3,7 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 
 /**
  * Service role client: bypasses RLS and may call the game functions. Only use it
- * in Server Actions, with a user id that comes from getUserId().
+ * in Server Actions, with a user id that comes from getUserId(), and for the
+ * artist dashboard, whose figures cover all fans.
  */
 export function createAdminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
