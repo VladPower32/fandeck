@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { CardViewer } from "@/components/card-viewer";
 import { EmptyState } from "@/components/empty-state";
@@ -34,6 +35,13 @@ async function Collection() {
         Ai {ownedCount} din {count(cards.length, "card", "carduri")}
       </p>
       <ProgressBar value={ownedCount} max={cards.length} />
+      <Link
+        href="/schimburi"
+        transitionTypes={["nav-forward"]}
+        className="btn btn-secondary mt-5 w-full"
+      >
+        Schimbă duplicate cu alți fani
+      </Link>
       {ownedCount === 0 && (
         <div className="mt-6">
           <EmptyState

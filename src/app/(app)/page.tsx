@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { AutoRefresh } from "@/components/auto-refresh";
 import { CheckMark } from "@/components/check-mark";
+import { Countdown } from "@/components/countdown";
 import { DemoPoints } from "@/components/demo-points";
 import { EmptyState } from "@/components/empty-state";
 import { Flame } from "@/components/flame";
@@ -17,6 +19,7 @@ import {
   getProfile,
   getQuests,
 } from "@/lib/data";
+import { getShopPacks, isExpired } from "@/lib/drops";
 import { count, days, points } from "@/lib/format";
 import { glow } from "@/lib/glow";
 import { isDemoAccount } from "@/lib/session";
@@ -30,9 +33,6 @@ export const metadata: Metadata = { title: "Home" };
 type Profile = Awaited<ReturnType<typeof getProfile>>;
 type Quests = Awaited<ReturnType<typeof getQuests>>;
 
-const isExpired = (pack: Pack) =>
-  pack.ends_at !== null && new Date(pack.ends_at) <= new Date();
-
 export default function HomePage() {
   return (
     <PageTransition>
@@ -44,7 +44,7 @@ export default function HomePage() {
 }
 
 async function HomeContent() {
-  const [profile, packs, artists, quests, untilLegendary, isDemo] = await Promise.all([
+  const [profile, allPacks, artists, quests, untilLegendary, isDemo] = await Promise.all([
     getProfile(),
     getPacks(),
     getArtists(),
@@ -52,16 +52,29 @@ async function HomeContent() {
     getPacksUntilLegendary(),
     isDemoAccount(),
   ]);
+  const packs = getShopPacks(allPacks);
+  const liveDrop = packs.find(
+    (pack) => pack.ends_at !== null && pack.remaining > 0 && !isExpired(pack),
+  );
 
   return (
     <>
+      <AutoRefresh />
       <h1 className="text-4xl wrap-anywhere">Salut, {profile.username}</h1>
 
       <div className="mt-6 flex flex-col gap-4">
+        {liveDrop && (
+          <LiveDrop
+            pack={liveDrop}
+            color={artists.find(({ id }) => id === liveDrop.artist_id)?.color}
+          />
+        )}
         <StreakCard profile={profile} />
         <NextPack
           balance={profile.points}
-          packs={packs.filter((pack) => pack.remaining > 0 && !isExpired(pack))}
+          packs={allPacks.filter(
+            (pack) => pack.remaining > 0 && !isExpired(pack),
+          )}
         />
         <TodaysQuests quests={quests} />
       </div>
@@ -94,6 +107,12 @@ async function HomeContent() {
                 <h3 className="text-xl">{pack.name}</h3>
                 <p className="text-sm text-muted">
                   {count(pack.cards_per_pack, "card", "carduri")}
+                  {pack.ends_at !== null && !isExpired(pack) && (
+                    <span className="font-semibold text-glow tabular-nums">
+                      {" "}
+                      · încă <Countdown endsAt={pack.ends_at} />
+                    </span>
+                  )}
                 </p>
                 <p className="font-display text-2xl font-extrabold tracking-tight">
                   {points(pack.cost_points)}
@@ -126,6 +145,36 @@ async function HomeContent() {
         </div>
       )}
     </>
+  );
+}
+
+/** Shown above everything else while an artist's drop is running. */
+function LiveDrop({ pack, color }: { pack: Pack; color?: string }) {
+  return (
+    <a
+      href="#pachete"
+      className="panel glow-strong flex items-center gap-4 border-(--glow) p-card motion-safe:animate-rise"
+      style={color ? glow(color) : undefined}
+    >
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2 text-sm font-bold text-glow">
+          <span
+            aria-hidden
+            className="size-2.5 rounded-full bg-(--glow) motion-safe:animate-pulse"
+          />
+          LIVE ACUM
+        </span>
+        <span className="mt-1 block font-display text-2xl leading-tight font-extrabold tracking-tight">
+          {pack.name}
+        </span>
+        <span className="mt-1 block text-sm text-muted">
+          Mai sunt {count(pack.remaining, "pachet", "pachete")}
+        </span>
+      </span>
+      <span className="shrink-0 font-display text-4xl font-extrabold tracking-tight tabular-nums">
+        <Countdown endsAt={pack.ends_at!} />
+      </span>
+    </a>
   );
 }
 

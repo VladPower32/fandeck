@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { PageTransition } from "@/components/page-transition";
@@ -42,6 +43,13 @@ async function QuestList() {
           : `Ai făcut ${doneCount} din ${quests.length} azi`}
       </p>
       <ProgressBar value={doneCount} max={quests.length} />
+      <Link
+        href="/clasament"
+        transitionTypes={["nav-forward"]}
+        className="btn btn-secondary mt-5 w-full"
+      >
+        Vezi clasamentul fanilor
+      </Link>
       <div className="mt-6 flex flex-col gap-4">
         {quests.map(({ quest, artist, isDone }, i) => (
           <div

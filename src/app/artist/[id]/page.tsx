@@ -1,10 +1,15 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActivityChart } from "@/components/activity-chart";
+import { Countdown } from "@/components/countdown";
 import { NoDashboardAccess } from "@/components/no-dashboard-access";
 import { Skeleton } from "@/components/skeleton";
+import { StartDrop } from "@/components/start-drop";
 import { getArtistDashboard } from "@/lib/artist-dashboard";
+import { DROP } from "@/lib/drops";
+import { count, points } from "@/lib/format";
 import { glow } from "@/lib/glow";
 import { canViewDashboards } from "@/lib/session";
 
@@ -51,6 +56,46 @@ async function Dashboard({
           </div>
         ))}
       </dl>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <section
+          className={`${panelClass} flex flex-wrap items-center justify-between gap-4`}
+        >
+          <div>
+            <h2 className="text-2xl">Drop live</h2>
+            <p className="mt-1 text-sm text-muted">
+              {dashboard.drop
+                ? `S-au deschis ${dashboard.drop.total_supply - dashboard.drop.remaining} din ${count(dashboard.drop.total_supply, "pachet", "pachete")}`
+                : `${count(DROP.packs, "pachet", "pachete")} la ${points(DROP.cost)}, doar ${count(DROP.minutes, "minut", "minute")}`}
+            </p>
+          </div>
+          {dashboard.drop ? (
+            <p className="font-display text-5xl font-extrabold tracking-tight text-glow tabular-nums">
+              <Countdown endsAt={dashboard.drop.ends_at} />
+            </p>
+          ) : (
+            <StartDrop artistId={dashboard.artist.id} />
+          )}
+        </section>
+        {dashboard.checkinCode && (
+          <section
+            className={`${panelClass} flex flex-wrap items-center justify-between gap-4`}
+          >
+            <div>
+              <h2 className="text-2xl">Check-in la concert</h2>
+              <p className="mt-1 text-sm text-muted">
+                Codul de pe ecran se schimbă la 30 de secunde
+              </p>
+            </div>
+            <Link
+              href={`/qr/${encodeURIComponent(dashboard.checkinCode)}`}
+              className="btn btn-secondary px-8"
+            >
+              Arată codul QR
+            </Link>
+          </section>
+        )}
+      </div>
 
       <div className="mt-4 grid items-start gap-4 lg:grid-cols-3">
         <section className={`${panelClass} min-w-0 lg:col-span-2`}>

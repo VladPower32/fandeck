@@ -126,6 +126,21 @@ create table public.reward_redemptions (
   unique (user_id, reward_id)
 );
 
+-- A fan gives one copy of card_id for one copy of wanted_card_id. Open until accepted;
+-- withdrawn offers are deleted. Only the server reads it, since offers show other fans.
+create table public.trade_offers (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  card_id uuid not null references public.cards (id),
+  wanted_card_id uuid not null references public.cards (id),
+  created_at timestamptz not null default now(),
+  accepted_by uuid references public.profiles (id) on delete cascade, -- null = open
+  accepted_at timestamptz,
+  check (card_id <> wanted_card_id)
+);
+create index trade_offers_open_idx on public.trade_offers (user_id, card_id)
+where accepted_by is null;
+
 create index on public.cards (artist_id);
 create index on public.pack_openings (user_id);
 create index on public.user_cards (user_id);
@@ -446,6 +461,150 @@ begin
 end;
 $$;
 
+-- Copies a fan can give away: all but one, minus those promised in open offers.
+create function public.spare_copies(p_user_id uuid, p_card_id uuid)
+returns int
+language sql
+stable
+set search_path = ''
+as $$
+  select (
+    (select count(*) from public.user_cards where user_id = p_user_id and card_id = p_card_id)
+    - 1
+    - (
+      select count(*) from public.trade_offers
+      where user_id = p_user_id and card_id = p_card_id and accepted_by is null
+    )
+  )::int;
+$$;
+
+-- Errors: profile_not_found, card_not_found, same_card, different_rarity,
+--         no_spare_copy, too_many_offers
+create function public.create_trade(p_user_id uuid, p_card_id uuid, p_wanted_card_id uuid)
+returns uuid
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_rarity public.card_rarity;
+  v_wanted_rarity public.card_rarity;
+  v_id uuid;
+begin
+  perform 1 from public.profiles where id = p_user_id for no key update;
+  if not found then raise exception 'profile_not_found'; end if;
+
+  if p_card_id = p_wanted_card_id then raise exception 'same_card'; end if;
+  select rarity into v_rarity from public.cards where id = p_card_id;
+  if not found then raise exception 'card_not_found'; end if;
+  select rarity into v_wanted_rarity from public.cards where id = p_wanted_card_id;
+  if not found then raise exception 'card_not_found'; end if;
+  if v_rarity <> v_wanted_rarity then raise exception 'different_rarity'; end if;
+
+  if public.spare_copies(p_user_id, p_card_id) < 1 then raise exception 'no_spare_copy'; end if;
+  if (
+    select count(*) from public.trade_offers where user_id = p_user_id and accepted_by is null
+  ) >= 5 then
+    raise exception 'too_many_offers';
+  end if;
+
+  insert into public.trade_offers (user_id, card_id, wanted_card_id)
+  values (p_user_id, p_card_id, p_wanted_card_id)
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+-- Swaps the newest copies of both fans. Each keeps at least one copy of their card.
+-- Errors: profile_not_found, trade_unavailable, own_trade, no_spare_copy
+create function public.accept_trade(p_user_id uuid, p_trade_id uuid)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_trade public.trade_offers;
+  v_given uuid;
+  v_received uuid;
+begin
+  select * into v_trade from public.trade_offers where id = p_trade_id;
+  if not found then raise exception 'trade_unavailable'; end if;
+  if v_trade.user_id = p_user_id then raise exception 'own_trade'; end if;
+
+  -- Both fans, in a fixed order, so that simultaneous trades cannot deadlock.
+  perform 1 from public.profiles
+  where id in (p_user_id, v_trade.user_id)
+  order by id
+  for no key update;
+  if not exists (select 1 from public.profiles where id = p_user_id) then
+    raise exception 'profile_not_found';
+  end if;
+
+  -- Read again: it may have been accepted or withdrawn while waiting.
+  select * into v_trade from public.trade_offers
+  where id = p_trade_id and accepted_by is null
+  for update;
+  if not found then raise exception 'trade_unavailable'; end if;
+
+  if public.spare_copies(p_user_id, v_trade.wanted_card_id) < 1 then
+    raise exception 'no_spare_copy';
+  end if;
+  -- The offer itself already holds one copy back, so zero is enough here.
+  if public.spare_copies(v_trade.user_id, v_trade.card_id) < 0 then
+    raise exception 'trade_unavailable';
+  end if;
+
+  select id into v_received from public.user_cards
+  where user_id = v_trade.user_id and card_id = v_trade.card_id
+  order by serial desc limit 1;
+  select id into v_given from public.user_cards
+  where user_id = p_user_id and card_id = v_trade.wanted_card_id
+  order by serial desc limit 1;
+
+  update public.user_cards set user_id = p_user_id, obtained_at = now() where id = v_received;
+  update public.user_cards set user_id = v_trade.user_id, obtained_at = now() where id = v_given;
+  update public.trade_offers set accepted_by = p_user_id, accepted_at = now() where id = p_trade_id;
+end;
+$$;
+
+-- Errors: trade_unavailable
+create function public.cancel_trade(p_user_id uuid, p_trade_id uuid)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  delete from public.trade_offers
+  where id = p_trade_id and user_id = p_user_id and accepted_by is null;
+  if not found then raise exception 'trade_unavailable'; end if;
+end;
+$$;
+
+-- The top 10 fans of an artist, by points earned from that artist's quests in the last
+-- 30 days, plus the asking fan's own row when they are further down.
+create function public.artist_ranking(p_artist_id uuid, p_user_id uuid)
+returns table (place int, username text, points int, is_me boolean)
+language sql
+stable
+set search_path = ''
+as $$
+  with ranked as (
+    select
+      qc.user_id,
+      sum(q.points)::int as points,
+      (row_number() over (order by sum(q.points) desc, qc.user_id))::int as place
+    from public.quest_completions qc
+    join public.quests q on q.id = qc.quest_id
+    where q.artist_id = p_artist_id
+      and qc.day > (now() at time zone 'Europe/Bucharest')::date - 30
+    group by qc.user_id
+  )
+  select r.place, p.username, r.points, r.user_id = p_user_id
+  from ranked r
+  join public.profiles p on p.id = r.user_id
+  where r.place <= 10 or r.user_id = p_user_id
+  order by r.place;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Dashboard
 -- ---------------------------------------------------------------------------
@@ -497,18 +656,19 @@ alter table public.quests enable row level security;
 alter table public.quest_completions enable row level security;
 alter table public.rewards enable row level security;
 alter table public.reward_redemptions enable row level security;
+alter table public.trade_offers enable row level security;
 
 -- Supabase may grant broad defaults on new objects; start from nothing.
 revoke all on
   public.profiles, public.artists, public.cards, public.packs, public.pack_openings,
   public.user_cards, public.quests, public.quest_completions, public.rewards,
-  public.reward_redemptions, public.artist_stats
+  public.reward_redemptions, public.trade_offers, public.artist_stats
 from public, anon, authenticated;
 
 grant select, insert, update, delete on
   public.profiles, public.artists, public.cards, public.packs, public.pack_openings,
   public.user_cards, public.quests, public.quest_completions, public.rewards,
-  public.reward_redemptions
+  public.reward_redemptions, public.trade_offers
 to service_role;
 grant select on public.artist_stats to service_role;
 
@@ -552,13 +712,23 @@ revoke execute on function
   public.packs_until_legendary(uuid),
   public.open_pack(uuid, uuid),
   public.complete_quest(uuid, uuid, int, text),
-  public.redeem_reward(uuid, uuid)
+  public.redeem_reward(uuid, uuid),
+  public.spare_copies(uuid, uuid),
+  public.create_trade(uuid, uuid, uuid),
+  public.accept_trade(uuid, uuid),
+  public.cancel_trade(uuid, uuid),
+  public.artist_ranking(uuid, uuid)
 from public, anon, authenticated;
 grant execute on function
   public.packs_until_legendary(uuid),
   public.open_pack(uuid, uuid),
   public.complete_quest(uuid, uuid, int, text),
-  public.redeem_reward(uuid, uuid)
+  public.redeem_reward(uuid, uuid),
+  public.spare_copies(uuid, uuid),
+  public.create_trade(uuid, uuid, uuid),
+  public.accept_trade(uuid, uuid),
+  public.cancel_trade(uuid, uuid),
+  public.artist_ranking(uuid, uuid)
 to service_role;
 
 commit;

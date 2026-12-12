@@ -25,7 +25,7 @@ $$;
 -- ---------------------------------------------------------------------------
 
 truncate
-  public.reward_redemptions, public.user_cards, public.pack_openings,
+  public.trade_offers, public.reward_redemptions, public.user_cards, public.pack_openings,
   public.quest_completions, public.rewards, public.quests, public.packs,
   public.cards, public.artists;
 
@@ -295,13 +295,13 @@ join pool
   end)::public.card_rarity
   and pool.n = 1 + floor(s.pick * pool.size)::int;
 
--- demo_fan's 9 cards: exactly one Rare, from Nova Rece, so the merch discount is
+-- demo_fan's 9 cards: Scara B twice, ready to trade on stage, and exactly one Rare, from Nova Rece, so the merch discount is
 -- already unlocked and the Epic opened on stage is the first one.
 insert into seed_cards (opening_id, user_id, opened_at, card_id)
 select o.id, o.user_id, o.opened_at, c.id
 from (values
   (3, 'Prima Ninsoare'), (3, 'Zmeu Roșu'), (3, 'Scara B'),
-  (2, 'Garaj 3 AM'), (2, 'Linie Violet'), (2, 'Polaroid'),
+  (2, 'Garaj 3 AM'), (2, 'Scara B'), (2, 'Polaroid'),
   (1, 'Cypher în Curte'), (1, 'Bec Pâlpâind'), (1, 'Neon Înghețat')
 ) as d (opening, title)
 join seed_openings o on o.is_demo and o.n = d.opening
@@ -317,6 +317,31 @@ from seed_cards;
 
 update public.cards c
 set minted = (select count(*) from public.user_cards uc where uc.card_id = c.id);
+
+-- Open trade offers from simulated fans who have the card twice. demo_fan can accept
+-- the first two with the second Scara B.
+insert into public.trade_offers (user_id, card_id, wanted_card_id)
+select owner.user_id, given.id, wanted.id
+from (values
+  ('Microfon Vechi', 'Scara B'),
+  ('Hanorac Gri', 'Scara B'),
+  ('Cablu Jack', 'Prima Ninsoare'),
+  ('Vară Târzie', 'Polaroid'),
+  ('Laser Verde', 'Neon Înghețat'),
+  ('Ultimul Etaj', 'Backstage Polar')
+) as t (given, wanted)
+join public.cards given on given.title = t.given
+join public.cards wanted on wanted.title = t.wanted
+cross join lateral (
+  select uc.user_id
+  from public.user_cards uc
+  join sim_fans f on f.id = uc.user_id
+  where uc.card_id = given.id
+  group by uc.user_id
+  having count(*) > 1
+  order by count(*) desc, uc.user_id
+  limit 1
+) owner;
 
 -- ---------------------------------------------------------------------------
 -- Redemptions by simulated fans. demo_fan has none, so they can redeem live.

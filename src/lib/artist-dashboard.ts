@@ -51,7 +51,7 @@ export async function getArtistDashboard(artistId: string) {
   if (!artist) return null;
 
   const supabase = createAdminClient();
-  const [statsResult, questsResult] = await Promise.all([
+  const [statsResult, questsResult, dropResult] = await Promise.all([
     supabase
       .from("artist_stats")
       .select("unique_fans, minutes_watched, concert_checkins")
@@ -63,9 +63,24 @@ export async function getArtistDashboard(artistId: string) {
       }>(),
     supabase
       .from("quests")
-      .select("id, type, points")
+      .select("id, type, points, checkin_code")
       .eq("artist_id", artistId)
-      .overrideTypes<Pick<Quest, "id" | "type" | "points">[], { merge: false }>(),
+      .overrideTypes<
+        (Pick<Quest, "id" | "type" | "points"> & {
+          checkin_code: string | null;
+        })[],
+        { merge: false }
+      >(),
+    supabase
+      .from("packs")
+      .select("remaining, total_supply, ends_at")
+      .eq("artist_id", artistId)
+      .gt("ends_at", new Date().toISOString())
+      .limit(1)
+      .overrideTypes<
+        { remaining: number; total_supply: number; ends_at: string }[],
+        { merge: false }
+      >(),
   ]);
   const stats = unwrap(statsResult);
   const quests = new Map(unwrap(questsResult).map((q) => [q.id, q]));
@@ -106,6 +121,8 @@ export async function getArtistDashboard(artistId: string) {
 
   return {
     artist,
+    drop: unwrap(dropResult).at(0),
+    checkinCode: [...quests.values()].find((q) => q.checkin_code)?.checkin_code,
     uniqueFans: stats.unique_fans,
     minutesWatched: stats.minutes_watched,
     concertCheckins: stats.concert_checkins,

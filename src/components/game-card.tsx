@@ -133,6 +133,29 @@ export function GameCard({
   );
 }
 
+/** A small card without the hologram, for lists. */
+export function CardThumbnail({
+  title,
+  artistName,
+  color,
+  rarity,
+}: Pick<GameCardProps, "title" | "artistName" | "color" | "rarity">) {
+  return (
+    <div>
+      <div
+        className="relative isolate mx-auto aspect-5/7 w-full max-w-28 overflow-hidden rounded-inner border-3 border-(--glow)"
+        style={{ ...glow(RARITY_STYLE[rarity].color), backgroundColor: color }}
+      >
+        <CardArt title={title} color={color} />
+      </div>
+      <p className="mt-2 text-sm leading-snug font-semibold">{title}</p>
+      <p className="text-xs text-muted">
+        {artistName} · {RARITY_STYLE[rarity].label}
+      </p>
+    </div>
+  );
+}
+
 /** Stands in for a card the fan does not have: only its shape and rarity show. */
 export function MissingCard({
   artistName,

@@ -32,6 +32,10 @@ const ERROR_MESSAGES: Record<string, string> = {
   missing_required_card: "Îți lipsește cardul cerut.",
   missing_required_rarity: "Îți lipsește un card cu raritatea cerută.",
   already_completed: "Ai făcut deja acest quest azi.",
+  no_spare_copy: "Nu mai ai un duplicat liber din acest card.",
+  different_rarity: "Poți schimba doar carduri de aceeași raritate.",
+  too_many_offers: "Poți avea cel mult 5 oferte deschise.",
+  trade_unavailable: "Oferta nu mai este disponibilă.",
 };
 
 function fail(code: string): { ok: false; error: string } {
@@ -132,6 +136,35 @@ export async function redeemReward(
 
   revalidatePath("/", "layout");
   return { ok: true, data: null };
+}
+
+/** Runs one of the trade functions, which check the cards of both fans. */
+async function runTrade(
+  name: "create_trade" | "accept_trade" | "cancel_trade",
+  args: Record<string, string>,
+): Promise<ActionResult<null>> {
+  const { error } = await createAdminClient().rpc(name, {
+    p_user_id: await getUserId(),
+    ...args,
+  });
+  // Also after an error: the page was showing something that is no longer true.
+  revalidatePath("/", "layout");
+  return error ? fail(error.message) : { ok: true, data: null };
+}
+
+export async function createTrade(cardId: string, wantedCardId: string) {
+  return runTrade("create_trade", {
+    p_card_id: cardId,
+    p_wanted_card_id: wantedCardId,
+  });
+}
+
+export async function acceptTrade(tradeId: string) {
+  return runTrade("accept_trade", { p_trade_id: tradeId });
+}
+
+export async function cancelTrade(tradeId: string) {
+  return runTrade("cancel_trade", { p_trade_id: tradeId });
 }
 
 async function runCompleteQuest(
