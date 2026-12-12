@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CardBack, GameCard, RARITY_STYLE } from "@/components/game-card";
 import { TearablePack } from "@/components/tearable-pack";
-import { count } from "@/lib/format";
+import { count, points } from "@/lib/format";
 import { glow } from "@/lib/glow";
 import { RARITIES, type OpenedCard, type Rarity } from "@/lib/types";
 
@@ -116,11 +116,24 @@ export function PackReveal({
       )}
       {card && cards && (
         <>
-          <p
-            className={`mb-5 text-sm text-muted transition-opacity duration-500 ${isDark ? "opacity-0" : ""}`}
-          >
-            Cardul {index + 1} din {cards.length}
-          </p>
+          <div className="mb-4 flex h-8 items-center">
+            {card.refund > 0 && phase === "up" ? (
+              <motion.p
+                className="rounded-full bg-accent px-3.5 py-1 text-sm font-bold text-background"
+                initial={{ scale: 0.5, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ type: "spring", stiffness: 400, damping: 16 }}
+              >
+                Duplicat: +{points(card.refund)} înapoi
+              </motion.p>
+            ) : (
+              <p
+                className={`text-sm text-muted transition-opacity duration-500 ${isDark ? "opacity-0" : ""}`}
+              >
+                Cardul {index + 1} din {cards.length}
+              </p>
+            )}
+          </div>
           <RevealedCard
             key={card.userCardId}
             card={card}
@@ -131,7 +144,7 @@ export function PackReveal({
           />
           <p role="status" className="sr-only">
             {isFaceUp
-              ? `${card.title}, ${card.artistName}, ${RARITY_STYLE[card.rarity].label}`
+              ? `${card.title}, ${card.artistName}, ${RARITY_STYLE[card.rarity].label}${card.refund > 0 ? `, duplicat, ${points(card.refund)} înapoi` : ""}`
               : ""}
           </p>
           <div
@@ -320,6 +333,10 @@ function Summary({
   cards: OpenedCard[];
   onClose: () => void;
 }) {
+  const duplicates = cards.filter((card) => card.refund > 0);
+  const newCount = cards.length - duplicates.length;
+  const refund = duplicates.reduce((sum, card) => sum + card.refund, 0);
+
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex min-h-full max-w-sm flex-col justify-center gap-5 p-5">
@@ -329,8 +346,16 @@ function Summary({
           animate={{ scale: 1, opacity: 1 }}
           transition={{ type: "spring", stiffness: 300, damping: 16 }}
         >
-          +{count(cards.length, "card nou", "carduri noi")}
+          {newCount > 0
+            ? `+${count(newCount, "card nou", "carduri noi")}`
+            : "Doar duplicate"}
         </motion.h2>
+        {duplicates.length > 0 && (
+          <p className="-mt-2 text-center font-semibold text-accent">
+            {count(duplicates.length, "duplicat", "duplicate")}: +
+            {points(refund)} înapoi
+          </p>
+        )}
         <ul className="flex flex-wrap justify-center gap-3">
           {cards.map((card, i) => (
             <motion.li
@@ -346,6 +371,11 @@ function Summary({
               }}
             >
               <GameCard {...card} />
+              {card.refund > 0 && (
+                <p className="mt-1.5 text-center text-xs font-semibold text-accent">
+                  Duplicat, +{card.refund}
+                </p>
+              )}
             </motion.li>
           ))}
         </ul>

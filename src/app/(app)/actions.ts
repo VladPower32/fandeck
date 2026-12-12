@@ -68,6 +68,7 @@ export async function openPack(
       rarity: Rarity;
       serial: number;
       max_supply: number | null;
+      refund?: number; // missing until duplicate-refunds.sql has run
     }[];
   };
   return {
@@ -82,6 +83,7 @@ export async function openPack(
         maxSupply: card.max_supply,
         artistName: artist?.name ?? "",
         color: artist?.color ?? "#6d70c9",
+        refund: card.refund ?? 0,
       };
     }),
   };

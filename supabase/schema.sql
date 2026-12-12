@@ -169,6 +169,7 @@ from auth.users;
 
 -- Errors: profile_not_found, pack_not_found, pack_expired, pack_sold_out,
 --         not_enough_points, no_cards_available
+-- A card the fan already owns is kept as an extra copy and gives some points back.
 create function public.open_pack(p_user_id uuid, p_pack_id uuid)
 returns jsonb
 language plpgsql
@@ -181,6 +182,8 @@ declare
   v_card_id uuid;
   v_opening_id uuid;
   v_user_card_id uuid;
+  v_refund int;
+  v_total_refund int := 0;
   v_cards jsonb := '[]';
 begin
   select * into v_profile from public.profiles where id = p_user_id for no key update;
@@ -239,6 +242,21 @@ begin
 
     update public.cards set minted = minted + 1 where id = v_card_id returning * into v_card;
 
+    -- Also finds a copy that came out earlier in this same pack.
+    if exists (
+      select 1 from public.user_cards where user_id = p_user_id and card_id = v_card.id
+    ) then
+      v_refund := case v_card.rarity
+        when 'common' then 5
+        when 'rare' then 15
+        when 'epic' then 50
+        when 'legendary' then 150
+      end;
+    else
+      v_refund := 0;
+    end if;
+    v_total_refund := v_total_refund + v_refund;
+
     insert into public.user_cards (user_id, card_id, serial, pack_opening_id)
     values (p_user_id, v_card.id, v_card.minted, v_opening_id)
     returning id into v_user_card_id;
@@ -251,13 +269,16 @@ begin
       'rarity', v_card.rarity,
       'image_url', v_card.image_url,
       'serial', v_card.minted,
-      'max_supply', v_card.max_supply
+      'max_supply', v_card.max_supply,
+      'refund', v_refund
     );
   end loop;
 
+  update public.profiles set points = points + v_total_refund where id = p_user_id;
+
   return jsonb_build_object(
     'pack_opening_id', v_opening_id,
-    'points', v_profile.points - v_pack.cost_points,
+    'points', v_profile.points - v_pack.cost_points + v_total_refund,
     'remaining', v_pack.remaining - 1,
     'cards', v_cards
   );
