@@ -1,0 +1,124 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { getUserId } from "@/lib/session";
+import { createAdminClient } from "@/lib/supabase/admin";
+import type { Artist, OpenedCard, Rarity } from "@/lib/types";
+import { createWatchToken, readWatchToken } from "@/lib/watch-token";
+
+export type ActionResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: string };
+
+export type QuestReward = {
+  points_earned: number;
+  points: number;
+  streak_days: number;
+};
+
+// Codes raised by the functions in supabase/schema.sql.
+const ERROR_MESSAGES: Record<string, string> = {
+  pack_expired: "Pachetul nu mai este disponibil.",
+  pack_sold_out: "Pachetul s-a epuizat.",
+  not_enough_points: "Nu ai destule puncte.",
+  no_cards_available: "Nu mai sunt carduri în acest pachet.",
+  quest_inactive: "Quest-ul nu mai este activ.",
+  not_watched_enough: "Nu ai urmărit destul din clip.",
+  invalid_checkin_code: "Codul nu este corect.",
+  already_completed: "Ai făcut deja acest quest azi.",
+};
+
+function fail(code: string): { ok: false; error: string } {
+  const error = ERROR_MESSAGES[code];
+  if (!error) console.error("Game action failed:", code);
+  return { ok: false, error: error ?? "Ceva nu a mers. Încearcă din nou." };
+}
+
+export async function openPack(
+  packId: string,
+): Promise<ActionResult<OpenedCard[]>> {
+  const userId = await getUserId();
+  const supabase = createAdminClient();
+
+  // Loaded first, so that nothing can fail after the points are spent.
+  const artists = await supabase
+    .from("artists")
+    .select("id, name, color")
+    .overrideTypes<Artist[], { merge: false }>();
+  if (artists.error) return fail(artists.error.message);
+
+  const { data, error } = await supabase.rpc("open_pack", {
+    p_user_id: userId,
+    p_pack_id: packId,
+  });
+  if (error) return fail(error.message);
+
+  revalidatePath("/", "layout");
+
+  const opened = data as {
+    cards: {
+      user_card_id: string;
+      artist_id: string;
+      title: string;
+      rarity: Rarity;
+      serial: number;
+      max_supply: number | null;
+    }[];
+  };
+  return {
+    ok: true,
+    data: opened.cards.map((card) => {
+      const artist = artists.data.find((a) => a.id === card.artist_id);
+      return {
+        userCardId: card.user_card_id,
+        title: card.title,
+        rarity: card.rarity,
+        serial: card.serial,
+        maxSupply: card.max_supply,
+        artistName: artist?.name ?? "",
+        color: artist?.color ?? "#6d70c9",
+      };
+    }),
+  };
+}
+
+async function runCompleteQuest(
+  questId: string,
+  proof: { p_seconds_watched?: number; p_checkin_code?: string },
+): Promise<ActionResult<QuestReward>> {
+  const { data, error } = await createAdminClient().rpc("complete_quest", {
+    p_user_id: await getUserId(),
+    p_quest_id: questId,
+    ...proof,
+  });
+  if (error) return fail(error.message);
+
+  revalidatePath("/", "layout");
+  return { ok: true, data: data as QuestReward };
+}
+
+/** For every quest except videos, which the database rejects without watch time. */
+export async function completeQuest(questId: string, checkinCode?: string) {
+  return runCompleteQuest(questId, { p_checkin_code: checkinCode });
+}
+
+export async function startWatching(questId: string) {
+  return createWatchToken(await getUserId(), questId);
+}
+
+export async function completeWatchQuest(
+  questId: string,
+  token: string,
+  secondsWatched: number,
+): Promise<ActionResult<QuestReward>> {
+  const elapsed = readWatchToken(token, await getUserId(), questId);
+  if (elapsed === null || !Number.isFinite(secondsWatched)) {
+    return {
+      ok: false,
+      error: "Sesiunea de vizionare a expirat. Pornește clipul din nou.",
+    };
+  }
+  return runCompleteQuest(questId, {
+    p_seconds_watched: Math.max(0, Math.min(Math.floor(secondsWatched), elapsed)),
+  });
+}
