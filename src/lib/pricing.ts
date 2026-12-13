@@ -4,8 +4,6 @@ export const PRICING = {
   commission: 0.05,
   /** Under this many fans at a concert, the artist pays nothing. */
   guaranteeFans: 50,
-  perListen: 1,
-  minListenMinutes: 2,
   dropPrice: 10_000,
   artistDropShare: 0.7,
   proPerMonth: 499,

@@ -99,16 +99,7 @@ export default function ForArtistsPage() {
 
         <section className="mt-16">
           <h2 className="text-5xl">Între concerte</h2>
-          <div className="mt-6 grid gap-x-12 md:grid-cols-3">
-            <Offer
-              title="Campanie de lansare"
-              price={`${PRICING.perListen} leu`}
-              unit="pe ascultare verificată"
-            >
-              Alegi bugetul pentru piesa nouă. Plătești doar ascultările de
-              minimum {PRICING.minListenMinutes} minute, făcute de fani cu cont.
-              Campania se oprește când se termină bugetul.
-            </Offer>
+          <div className="mt-6 grid gap-x-12 md:grid-cols-2">
             <Offer
               title="Drop-uri sponsorizate"
               price="70%"
