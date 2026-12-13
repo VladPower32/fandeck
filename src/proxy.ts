@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 
 const GUEST_ONLY_PATHS = ["/login", "/signup"];
-const PUBLIC_PATHS = [...GUEST_ONLY_PATHS, "/auth/confirm"];
+const PUBLIC_PATHS = [...GUEST_ONLY_PATHS, "/auth/confirm", "/pentru-artisti"];
 
 /** Pages for visitors: artists' links, shared collections, ticket links, and the pictures in link previews. */
 const isPublic = (pathname: string) =>

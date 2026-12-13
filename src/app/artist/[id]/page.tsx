@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActivityChart } from "@/components/activity-chart";
+import { ConcertInvoices } from "@/components/concert-invoices";
 import { Countdown } from "@/components/countdown";
 import { InviteLinks } from "@/components/invite-links";
 import { ManageConcerts } from "@/components/manage-concerts";
@@ -123,6 +124,22 @@ async function Dashboard({
             concerts={dashboard.concerts}
             locatedIds={dashboard.locatedIds}
           />
+          {dashboard.tickets && (
+            <>
+              <div className="mt-8 flex flex-wrap items-baseline justify-between gap-x-6">
+                <h3 className="text-xl">
+                  Concerte încheiate, ultimele 30 de zile
+                </h3>
+                <Link
+                  href="/pentru-artisti"
+                  className="flex min-h-11 items-center text-sm font-medium underline underline-offset-4"
+                >
+                  Prețuri și facturare
+                </Link>
+              </div>
+              <ConcertInvoices concerts={dashboard.tickets.concerts} />
+            </>
+          )}
         </section>
       )}
 

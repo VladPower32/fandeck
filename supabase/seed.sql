@@ -8,7 +8,7 @@
 -- WARNING: every run erases ALL cards, openings, completions, redemptions, favourites,
 -- news and concerts, for every account, then rebuilds the catalog. Accounts, usernames and points are kept.
 --
--- The 200 sim_fan_…@sim.fandeck.test accounts are simulated, whatever their username,
+-- The 480 sim_fan_…@sim.fandeck.test accounts are simulated, whatever their username,
 -- and cannot log in. Say so when presenting the figures.
 
 begin;
@@ -147,7 +147,9 @@ from (values
   ('Nova Rece', -21, 'Iași', 'Clubul Subsol'),
   ('Dax Bloc', -20, 'București', 'Scena din Cartier'),
   ('Mira Vânt', -14, 'Cluj-Napoca', 'Sala Albastră'),
+  ('Nova Rece', -12, 'Sibiu', 'Clubul Subsol'),
   ('Nova Rece', -7, 'Brașov', 'Hala de Gheață'),
+  ('Nova Rece', -3, 'Cluj-Napoca', 'Sala Mare'),
   ('Nova Rece', 0, 'București', 'Hala Neon'),
   ('Lumi', 5, 'Timișoara', 'Clubul Subsol'),
   ('Mira Vânt', 9, 'Constanța', 'Scena de pe Dig'),
@@ -183,15 +185,19 @@ select
   'sim_fan_' || lpad(n::text, 3, '0') || '@sim.fandeck.test', '', now(),
   '{"provider": "email", "providers": ["email"]}', '{}',
   now() - interval '31 days', now() - interval '31 days', '', '', '', ''
-from generate_series(1, 200) n;
+from generate_series(1, 480) n;
 
-create temp table sim_fans on commit drop as
+-- Everyone who comes to the concerts. The first 200 also use the rest of the app.
+create temp table crowd on commit drop as
 select
   u.id,
   row_number() over (order by u.email) as n,
   0.3 + random() as activity
 from auth.users u
 where u.email like 'sim\_fan\_%@sim.fandeck.test';
+
+create temp table sim_fans on commit drop as
+select * from crowd where n <= 200;
 
 create temp table seed_days on commit drop as
 select
@@ -245,6 +251,26 @@ cross join sim_fans f
 -- also makes Postgres roll random() per fan rather than once per concert.
 where random() < concert.attendance * f.activity * 1.25;
 
+-- Two concerts for the invoices in the artist dashboard: a full one, and one under the
+-- 50 fans of the guarantee.
+insert into public.quest_completions (user_id, quest_id, day, completed_at)
+select
+  f.id, q.id, d.day,
+  (d.day + time '19:00' + random() * interval '3 hours') at time zone 'Europe/Bucharest'
+from (values (3, 400), (12, 30)) as concert (days_ago, fans)
+join seed_days d on d.days_ago = concert.days_ago
+cross join (select id, row_number() over (order by random()) as place from crowd) f
+join public.artists a on a.name = 'Nova Rece'
+join public.quests q on q.artist_id = a.id and q.type = 'concert_checkin'
+where f.place <= concert.fans;
+
+-- Most of the fans who only came to the concerts follow the artist too.
+insert into public.favorite_artists (user_id, artist_id)
+select f.id, a.id
+from crowd f
+join public.artists a on a.name = 'Nova Rece'
+where f.n > 200 and random() < f.activity * 0.75;
+
 -- Today's votes, so that the first real vote already has something to compare with.
 insert into public.card_votes (user_id, day, card_id)
 select
@@ -265,7 +291,7 @@ insert into public.ticket_clicks (user_id, concert_id, clicked_at)
 select
   f.id, c.id,
   least(c.starts_at, now()) - interval '1 hour' - random() * interval '5 days'
-from sim_fans f
+from crowd f
 cross join public.concerts c
 left join public.quests q on q.artist_id = c.artist_id and q.type = 'concert_checkin'
 left join public.quest_completions qc
@@ -280,19 +306,19 @@ where random() < case
 
 update public.profiles p
 set
-  -- 40 names with 5 endings give 200 different usernames.
+  -- 40 names with 12 endings give 480 different usernames.
   username = (array[
     'andreea', 'vlad', 'ioana', 'radu', 'bianca', 'mihai', 'teo', 'alexia', 'stefan', 'daria',
     'luca', 'ana', 'matei', 'ilinca', 'tudor', 'sonia', 'rares', 'mara', 'darius', 'iris',
     'david', 'carla', 'horia', 'eva', 'paul', 'delia', 'robert', 'miruna', 'cezar', 'alma',
     'filip', 'denisa', 'sorin', 'amalia', 'victor', 'irina', 'edi', 'corina', 'dragos', 'nora'
-  ])[1 + (f.n::int - 1) % 40] || (array['_07', '.live', '_buc', '23', 'xo'])[1 + (f.n::int - 1) / 40],
+  ])[1 + (f.n::int - 1) % 40] || (array['_07', '.live', '_buc', '23', 'xo', '_ro', '.fan', '99', 'zz', '_ok', '.mp3', '_11'])[1 + (f.n::int - 1) / 40],
   points = floor(random() * 501)::int, -- the balance stops at 500
   streak_days = 1 + floor(random() * 6)::int,
   last_active_date = (
     select max(qc.day) from public.quest_completions qc where qc.user_id = p.id
   )
-from sim_fans f
+from crowd f
 where p.id = f.id;
 
 -- ---------------------------------------------------------------------------

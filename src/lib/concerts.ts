@@ -3,7 +3,7 @@ import { cache } from "react";
 import { dayInRomania, formatMoment } from "@/lib/day";
 import { createClient } from "@/lib/supabase/server";
 
-const CHECKIN_HOURS = 8; // after the start, as in open_concert_day in schema.sql
+export const CHECKIN_HOURS = 8; // after the start, as in open_concert_day in schema.sql
 
 export type Concert = {
   id: string;

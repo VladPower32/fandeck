@@ -39,6 +39,12 @@ export function ArtistNav({ artists }: { artists: Artist[] }) {
       >
         Verifică un cod
       </Link>
+      <Link
+        href="/pentru-artisti"
+        className="flex h-11 items-center px-4 text-sm font-medium text-muted underline-offset-4 hover:text-foreground"
+      >
+        Prețuri și facturare
+      </Link>
     </nav>
   );
 }

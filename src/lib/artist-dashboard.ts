@@ -1,7 +1,7 @@
 import "server-only";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { getRanking } from "@/lib/community";
-import { getConcerts } from "@/lib/concerts";
+import { CHECKIN_HOURS, getConcerts } from "@/lib/concerts";
 import { getArtists, unwrap } from "@/lib/data";
 import { dayInRomania, formatDay } from "@/lib/day";
 import { SOURCES, type Source } from "@/lib/invites";
@@ -29,6 +29,8 @@ export type ConcertResult = {
   to_tickets: number;
   /** Null before the day of the concert. */
   checkins: number | null;
+  /** Fans can no longer check in, so the invoice is final. */
+  isOver: boolean;
 };
 
 /** Where the link's fans went next, or null until supabase/upgrade.sql has run. */
@@ -45,10 +47,14 @@ async function getTicketResults(artistId: string) {
   return {
     sources: sources.data as SourceResult[],
     concerts: (
-      concerts.data as (Omit<ConcertResult, "date"> & { starts_at: string })[]
+      concerts.data as (Omit<ConcertResult, "date" | "isOver"> & {
+        starts_at: string;
+      })[]
     ).map(({ starts_at, checkins, ...concert }): ConcertResult => ({
       ...concert,
       date: formatDay(starts_at),
+      isOver:
+        Date.parse(starts_at) + CHECKIN_HOURS * 60 * 60 * 1000 < Date.now(),
       checkins:
         dayInRomania(0, Date.parse(starts_at)) <= today ? checkins : null,
     })),
