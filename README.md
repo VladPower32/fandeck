@@ -2,6 +2,8 @@
 
 **Aplicația: https://fandeck-red.vercel.app**
 
+**Prezentarea:** [clipul de 3 minute](FanDeck-demo.mp4), fără sunet. **Cum a fost făcută:** [conversația cu Claude](CONVERSATIE.md).
+
 FanDeck transformă fanii în public la concerte. Fanul face quest-uri zilnice, deschide pachete și colecționează carduri digitale cu artiștii preferați. Cardurile și concertele la care ajunge deblochează recompense: reduceri la merch, Golden Circle, acces la repetiții, meet & greet.
 
 Artiștii, fanii și cifrele din demo sunt simulate.
